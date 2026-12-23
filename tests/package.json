@@ -1,0 +1,1 @@
+{"name":"tests-co","private":true,"description":"Relais MQTT local et outils de test","dependencies":{"aedes":"^0.51.3","axe-core":"^4.14.1","websocket-stream":"^5.5.2","ws":"^8.23.4"}}

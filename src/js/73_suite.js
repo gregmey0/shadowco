@@ -1,6 +1,8 @@
 /* ---------------- Fiabilité : arrière-plan, voix des messages, envois différés, suivi du retour ---------------- */
 /* tutoiement dans Shadow CO, vouvoiement pour la voix d'O'Guide */
 const tv=(tu,vous)=>APP.scheme==='oguide'?vous:tu;
+/* information aussi dite à voix haute dans O'Guide */
+const sayO=t=>{if(APP.scheme==='oguide')MsgVoice.say(t,false)};
 
 /* Messages lus à voix haute : jamais coupés par le guidage. Ils attendent la fin de l'annonce en cours ; si une annonce
    importante (balise validée, départ…) les interrompt, ils sont relus ensuite. */
@@ -15,6 +17,8 @@ const MsgVoice={q:[],cur:null,last:null,lastT:0,iv:null,
     if(!this.q.length){clearInterval(this.iv);this.iv=null;return}
     if(busy)return;const it=this.q.shift();Voice.say(it.text);it.n=Voice.seq;it.t=Date.now();this.cur=it;
   },
+  /* alerte SOS partie ou bloquée : dite tout de suite ; un message en cours est relu ensuite */
+  urgent(text){if(this.cur&&this.cur.n===Voice.seq)this.q.unshift(this.cur);Voice.say(text);this.cur={text,tries:0,n:Voice.seq,t:Date.now()};if(!this.iv)this.iv=setInterval(()=>this.step(),250)},
   active(){return!!(this.cur||this.q.length)},
   clear(){this.q=[];this.cur=null},
   /* dernier message, tant qu'il est récent : relu quand on demande la répétition du guidage */
@@ -75,7 +79,7 @@ const Outbox={live:new Set(),
     const iv=setInterval(()=>{
       if(link.idle()&&Date.now()-t0>1200){clearInterval(iv);this.del(e.pid);this.live.delete(e.pid);setTimeout(()=>{try{link.close()}catch(x){}},1500);
         if(told)toast(`📡 ${e.sname||'Course'} : résultat transmis à l'organisateur`);return}
-      if(!told&&Date.now()-t0>7000){told=true;toast('📡✖ Pas de réseau : ton résultat partira dès que possible.',true)}
+      if(!told&&Date.now()-t0>7000){told=true;toast('📡✖ Pas de réseau : ton résultat partira dès que possible.',true);sayO('Pas de réseau. Votre résultat partira dès que possible.')}
     },400);
   },
   send(link,e){link.publishState(e.st);if(e.trk)link.publishTrack(e.pid,e.name,e.trk);if(e.my&&e.my.length)link.publishMsgs(e.pid,e.my)},
@@ -132,8 +136,8 @@ const Retour={on:false,
     this.on=false;clearInterval(this.tickI);if(this.unsub)this.unsub();this.unsub=null;store.del(this.key());PMsg.stop();GPS.stop();Wake.off();this.render();
     if(link){link.onRace=null;const e={code:this.code,pid:this.pid,name:this.name,sname:this.sname,st,trk,my,off:link.off};Outbox.send(link,e);Outbox.hold(link,e)}
     if(how==='ok'){Snd.ok();toast('✔ L\'organisateur est prévenu que tu es rentré(e)');Voice.say(tv('L\'organisateur est prévenu que tu es rentré.','L\'organisateur est prévenu que vous êtes rentré.'))}
-    else if(how==='closed')toast('L\'organisateur a clos la course : le suivi de ton retour est terminé.');
-    else if(how==='auto')toast('Suivi du retour arrêté après 4 heures.');
+    else if(how==='closed'){toast('L\'organisateur a clos la course : le suivi de ton retour est terminé.');sayO('L\'organisateur a clos la course. Le suivi de votre retour est terminé.')}
+    else if(how==='auto'){toast('Suivi du retour arrêté après 4 heures.');sayO('Suivi du retour arrêté après 4 heures.')}
   },
   render(){
     const b=$('#retBar');if(!b)return;b.hidden=!this.on;document.body.classList.toggle('ret-on',this.on);if(!this.on)return;

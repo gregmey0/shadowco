@@ -32,6 +32,7 @@ Le suivi en direct passe par un relais MQTT public (HiveMQ, à défaut EMQX). To
 
 - Sources : `src/js/*.js` (modules concaténés), `src/style.css`, `src/body.html`. `python3 build.py` produit `docs/` (version web, GitHub Pages) et `www/` (contenu de l'appli).
 - Android : projet Capacitor dans `android/`. Chaque push sur `main` compile l'APK (GitHub Actions) et le publie dans **Releases** ; un push sur une branche `essai/…` compile sans publier.
+- Tests : `bash tests/lancer.sh` (relais local, GPS simulé, coupures de réseau) pour Shadow CO et O'Guide.
 - La clé `android/app/shadowco-sideload.jks` est volontairement publique : elle sert seulement à ce que chaque nouvelle version s'installe par-dessus la précédente.
 
 <sub>Greg Meyer, STAPS Avignon</sub>

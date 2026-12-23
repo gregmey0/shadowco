@@ -267,7 +267,7 @@ ul.chat .sys{text-align:center;color:var(--warn);font-size:.85rem}
 .brand p{color:var(--muted);font-size:1rem}
 .hjoin{flex-direction:column;gap:.15rem;min-height:78px;font-size:1.25rem;border-radius:18px}
 .hjoin small{font-size:.82rem;opacity:.8}
-.tiles{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+.tiles{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.6rem}
 .tile{flex-direction:column;align-items:flex-start;justify-content:flex-start;text-align:left;gap:.2rem;min-height:92px;padding:.7rem .8rem;border-radius:18px;border:2px solid #2b2b2b;background:linear-gradient(180deg,#171717,#0d0d0d);font-size:1rem}
 .tile .ti{font-size:1.55rem;line-height:1.1;margin-bottom:.15rem}
 .tile b{font-size:1.02rem;line-height:1.2}
@@ -307,6 +307,7 @@ ul.chat .sys{text-align:center;color:var(--warn);font-size:.85rem}
 body.ret-on .screen{padding-bottom:170px}
 body.ret-on #toast{bottom:calc(170px + var(--sab))}body.ret-on #toast:not(.show){transform:translateX(-50%) translateY(calc(150% + 170px))}
 #retNet{display:block}
+#toast{pointer-events:none}
 .bgbar{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;justify-content:space-between;margin:.3rem .5rem;padding:.45rem .6rem;border:2px solid #555;border-radius:12px;font-size:.9rem;background:#141414}
 .bgbar[hidden]{display:none}
 .msg .wait{color:var(--warn);font-weight:700}

@@ -1,0 +1,33 @@
+from commun import *
+import sys
+async def main():
+  async with async_playwright() as pw:
+    br=await launch(pw);ns,url,key,mode=(("ShadowCO",SH,"shco.courses.v1","free") if (sys.argv+["s"])[1]!="og" else ("OGuide",OG,"oguide.courses.v1","ordered"))
+    net("up");oc,org=await ctxp(br,False);code=await org_new(org,url,ns,key,mode)
+    rc,r=await ctxp(br,True,port=8898);await join(r,url,code,"Julie");await launchrace(org,r,ns);await r.wait_for_timeout(2500)
+    async def sos():
+      await r.click("#run .pmsgBtn");await r.click("#sheet .chatquick [data-q='5']");await r.click("#modalBtns button.danger")
+    print("== 1. SOS avec réseau");await sos();await r.wait_for_timeout(1500);print("  bandeau:",(await r.inner_text("#runSos")).splitlines()[0],"| voix:",await r.evaluate("window.__spk.slice(-1)[0].t"),"| orga:",await org.is_visible("#orgSos"))
+    await r.click("#runSos [data-sosok]");await r.wait_for_timeout(1200);print("  tout va bien → toast:",await r.inner_text("#toast"),"| orga alerte levée:",not await org.is_visible("#orgSos"))
+    print("== 2. SOS réseau coupé");net("down");await r.wait_for_timeout(2500);await sos();await r.wait_for_timeout(1800)
+    print("  bandeau:",(await r.inner_text("#runSos")).splitlines()[0],"\n  toast:",await r.inner_text("#toast"),"\n  voix:",await r.evaluate("window.__spk.slice(-1)[0].t"))
+    net("up");t0=asyncio.get_event_loop().time();await org.wait_for_selector("#orgSos:not([hidden])",timeout=40000);print("  reçu par l'orga",round(asyncio.get_event_loop().time()-t0),"s après le retour du réseau");await r.wait_for_timeout(2500);print("  bandeau:",(await r.inner_text("#runSos")).splitlines()[0])
+    await org.click("#orgSos [data-sosack]");await r.wait_for_function("document.querySelector('#runSos').textContent.includes('reçue')",timeout=8000);print("  accusé orga affiché chez le coureur: oui");await r.click("#runSos [data-sosok]");await r.wait_for_timeout(1500)
+    print("== 3. zone blanche (connexion muette)");net("hole");await r.wait_for_timeout(300);await r.click("#run .pmsgBtn");await r.fill("#pmIn","Je suis blessée au ruisseau");await r.click("#pmForm button");t0=asyncio.get_event_loop().time()
+    await r.wait_for_function(f"!{ns}.Run.link.connected",timeout=60000);print("  coupure détectée en",round(asyncio.get_event_loop().time()-t0),"s | message:",(await r.inner_text("#pmList .msg:last-child time")),"| toast:",await r.inner_text("#toast"))
+    await r.wait_for_timeout(4000);net("up");t0=asyncio.get_event_loop().time();await org.wait_for_function(f"[...{ns}.Org.omsgs.values()].some(m=>/blessée/.test(m.text))",timeout=60000);print("  message reçu par l'orga",round(asyncio.get_event_loop().time()-t0),"s après le retour");await r.wait_for_timeout(800);print("  état affiché:",await r.inner_text("#pmList .msg:last-child time"));await r.click("#sheet .sheetClose")
+    print("== 4. abandon hors réseau, appli fermée avant le retour du réseau");net("down");await r.wait_for_timeout(2500);await hold(r,"#runQuit",1500);await r.click("#modalBtns button.danger");await r.wait_for_timeout(2500)
+    print("  écran:",await r.evaluate("document.querySelector('.screen.active').id"),"| barre retour:",(await r.inner_text("#retBar")).replace("\n"," | "),"\n  voix:",await r.evaluate("window.__spk.slice(-1)[0].t"));await r.screenshot(path=f"out/ret_{ns}.png")
+    print("  orga voit encore:",(await org.inner_text("#orgList .runner")).split("\n")[2][:60])
+    net("up");await r.reload();await r.wait_for_timeout(7000);print("  après réouverture, barre retour:",await r.is_visible("#retBar"),"| orga:",(await org.inner_text("#orgList .runner")).split("\n")[2][:90])
+    print("== 5. SOS pendant le retour");await r.click("#retBar .pmsgBtn");await r.click("#sheet .chatquick [data-q='5']");await r.click("#modalBtns button.danger");await org.wait_for_selector("#orgSos:not([hidden])",timeout=10000);print("  orga:",(await org.inner_text("#orgSos")).splitlines()[0],"| barre:",(await r.inner_text("#retSos")).splitlines()[0])
+    await r.click("#retSos [data-sosok]");await r.wait_for_timeout(1000);await r.click("#retOk");await r.click("#modalBtns button.primary");await org.wait_for_function("document.querySelector('#orgList').textContent.includes('rentré')",timeout=10000);print("  rentrée → orga:",(await org.inner_text("#orgList .runner")).split("\n")[2][:90],"| toast:",await org.inner_text("#toast"),"| barre cachée:",not await r.is_visible("#retBar"),"| GPS arrêté:",await r.evaluate(f"{ns}.GPS.id===null"))
+    await r.wait_for_timeout(4000);print("  boîte d'envoi vide:",await r.evaluate(f"{ns}.Outbox.list().length===0"),"| liens ouverts:",await r.evaluate(f"{ns}.Mqtt?{ns}.Mqtt.all.size:'?'"))
+    await rc.close()
+    print("== 6. arrivée hors réseau, appli fermée 8 s puis rouverte avec réseau")
+    rc,r=await ctxp(br,True,port=8898);await join(r,url,code,"Tom");await r.wait_for_timeout(2000);net("down");await r.wait_for_timeout(2500)
+    await r.evaluate(f"()=>{{const R={ns}.Run;"+("R.pts.filter(p=>p.type!=='start').forEach(p=>R.validate(p,'auto'))" if ns=="ShadowCO" else "for(let i=0;i<4&&!R.ended;i++)R.validate('auto')")+"}");await r.wait_for_timeout(9000)
+    print("  toast:",await r.inner_text("#toast"),"| en attente:",await r.evaluate(f"{ns}.Outbox.list().length"));await r.goto("about:blank");net("up");await r.goto(url);await r.wait_for_timeout(9000)
+    print("  orga:",[x.split("\n")[2][:40] for x in (await org.locator("#orgList .runner").all_inner_texts()) if "Tom" in x],"| en attente:",await r.evaluate(f"{ns}.Outbox.list().length"))
+    print("erreurs JS:",errs or "aucune");await br.close()
+asyncio.run(main())

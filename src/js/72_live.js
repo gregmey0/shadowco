@@ -87,10 +87,10 @@ const PMsg={on:false,link:null,pid:null,name:'',msgs:new Map(),my:[],lastRead:0,
   /* dit la vérité sur l'envoi : parti, ou en attente de réseau */
   report(m){
     const sos=m.k==='sos',net=()=>!!(this.link&&this.link.connected);
-    watchSend(m,net,()=>{if(sos){if(this.sos!==m.t)return;this.late=false;this.badge();toast('🆘 Alerte envoyée aux organisateurs',true);MsgVoice.say('Alerte envoyée aux organisateurs.',false)}else toast(m.k==='ok'?'✓ Les organisateurs savent que tout va bien':'✓ Message envoyé')},
+    watchSend(m,net,()=>{if(sos){if(this.sos!==m.t)return;this.late=false;this.badge();toast('🆘 Alerte envoyée aux organisateurs',true);MsgVoice.urgent('Alerte envoyée aux organisateurs.')}else{toast(m.k==='ok'?'✓ Les organisateurs savent que tout va bien':'✓ Message envoyé');sayO(m.k==='ok'?'Les organisateurs savent que tout va bien.':'Message envoyé.')}},
       ()=>{if(sos){if(this.sos!==m.t)return;this.late=true;this.badge();Snd.warn();vib([400,150,400]);toast('⏳ Pas de réseau : ton alerte n\'est PAS encore partie. Urgence : appelle le 112.',true);
-          MsgVoice.say(tv('Pas de réseau. Ton alerte n\'est pas encore partie, elle partira dès que le réseau revient. En cas d\'urgence, appelle le 112.','Pas de réseau. Votre alerte n\'est pas encore partie, elle partira dès que le réseau revient. En cas d\'urgence, appelez le 112.'),false)}
-        else toast('⏳ Pas de réseau : le message partira dès que possible.',true)});
+          MsgVoice.urgent(tv('Pas de réseau. Ton alerte n\'est pas encore partie, elle partira dès que le réseau revient. En cas d\'urgence, appelle le 112.','Pas de réseau. Votre alerte n\'est pas encore partie, elle partira dès que le réseau revient. En cas d\'urgence, appelez le 112.'))}
+        else{toast('⏳ Pas de réseau : le message partira dès que possible.',true);sayO('Pas de réseau. Le message partira dès que possible.')}});
   },
   publish(){
     if(!this.link)return;const l=this.my.slice(-30);

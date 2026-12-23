@@ -945,7 +945,7 @@ ul.chat .sys{text-align:center;color:var(--warn);font-size:.85rem}
 .brand p{color:var(--muted);font-size:1rem}
 .hjoin{flex-direction:column;gap:.15rem;min-height:78px;font-size:1.25rem;border-radius:18px}
 .hjoin small{font-size:.82rem;opacity:.8}
-.tiles{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+.tiles{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.6rem}
 .tile{flex-direction:column;align-items:flex-start;justify-content:flex-start;text-align:left;gap:.2rem;min-height:92px;padding:.7rem .8rem;border-radius:18px;border:2px solid #2b2b2b;background:linear-gradient(180deg,#171717,#0d0d0d);font-size:1rem}
 .tile .ti{font-size:1.55rem;line-height:1.1;margin-bottom:.15rem}
 .tile b{font-size:1.02rem;line-height:1.2}
@@ -985,6 +985,7 @@ ul.chat .sys{text-align:center;color:var(--warn);font-size:.85rem}
 body.ret-on .screen{padding-bottom:170px}
 body.ret-on #toast{bottom:calc(170px + var(--sab))}body.ret-on #toast:not(.show){transform:translateX(-50%) translateY(calc(150% + 170px))}
 #retNet{display:block}
+#toast{pointer-events:none}
 .bgbar{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;justify-content:space-between;margin:.3rem .5rem;padding:.45rem .6rem;border:2px solid #555;border-radius:12px;font-size:.9rem;background:#141414}
 .bgbar[hidden]{display:none}
 .msg .wait{color:var(--warn);font-weight:700}
@@ -5144,10 +5145,10 @@ const PMsg={on:false,link:null,pid:null,name:'',msgs:new Map(),my:[],lastRead:0,
   /* dit la vérité sur l'envoi : parti, ou en attente de réseau */
   report(m){
     const sos=m.k==='sos',net=()=>!!(this.link&&this.link.connected);
-    watchSend(m,net,()=>{if(sos){if(this.sos!==m.t)return;this.late=false;this.badge();toast('🆘 Alerte envoyée aux organisateurs',true);MsgVoice.say('Alerte envoyée aux organisateurs.',false)}else toast(m.k==='ok'?'✓ Les organisateurs savent que tout va bien':'✓ Message envoyé')},
+    watchSend(m,net,()=>{if(sos){if(this.sos!==m.t)return;this.late=false;this.badge();toast('🆘 Alerte envoyée aux organisateurs',true);MsgVoice.urgent('Alerte envoyée aux organisateurs.')}else{toast(m.k==='ok'?'✓ Les organisateurs savent que tout va bien':'✓ Message envoyé');sayO(m.k==='ok'?'Les organisateurs savent que tout va bien.':'Message envoyé.')}},
       ()=>{if(sos){if(this.sos!==m.t)return;this.late=true;this.badge();Snd.warn();vib([400,150,400]);toast('⏳ Pas de réseau : ton alerte n\'est PAS encore partie. Urgence : appelle le 112.',true);
-          MsgVoice.say(tv('Pas de réseau. Ton alerte n\'est pas encore partie, elle partira dès que le réseau revient. En cas d\'urgence, appelle le 112.','Pas de réseau. Votre alerte n\'est pas encore partie, elle partira dès que le réseau revient. En cas d\'urgence, appelez le 112.'),false)}
-        else toast('⏳ Pas de réseau : le message partira dès que possible.',true)});
+          MsgVoice.urgent(tv('Pas de réseau. Ton alerte n\'est pas encore partie, elle partira dès que le réseau revient. En cas d\'urgence, appelle le 112.','Pas de réseau. Votre alerte n\'est pas encore partie, elle partira dès que le réseau revient. En cas d\'urgence, appelez le 112.'))}
+        else{toast('⏳ Pas de réseau : le message partira dès que possible.',true);sayO('Pas de réseau. Le message partira dès que possible.')}});
   },
   publish(){
     if(!this.link)return;const l=this.my.slice(-30);
@@ -5232,6 +5233,8 @@ const LayerPick={open(map){
 /* ---------------- Fiabilité : arrière-plan, voix des messages, envois différés, suivi du retour ---------------- */
 /* tutoiement dans Shadow CO, vouvoiement pour la voix d'O'Guide */
 const tv=(tu,vous)=>APP.scheme==='oguide'?vous:tu;
+/* information aussi dite à voix haute dans O'Guide */
+const sayO=t=>{if(APP.scheme==='oguide')MsgVoice.say(t,false)};
 
 /* Messages lus à voix haute : jamais coupés par le guidage. Ils attendent la fin de l'annonce en cours ; si une annonce
    importante (balise validée, départ…) les interrompt, ils sont relus ensuite. */
@@ -5246,6 +5249,8 @@ const MsgVoice={q:[],cur:null,last:null,lastT:0,iv:null,
     if(!this.q.length){clearInterval(this.iv);this.iv=null;return}
     if(busy)return;const it=this.q.shift();Voice.say(it.text);it.n=Voice.seq;it.t=Date.now();this.cur=it;
   },
+  /* alerte SOS partie ou bloquée : dite tout de suite ; un message en cours est relu ensuite */
+  urgent(text){if(this.cur&&this.cur.n===Voice.seq)this.q.unshift(this.cur);Voice.say(text);this.cur={text,tries:0,n:Voice.seq,t:Date.now()};if(!this.iv)this.iv=setInterval(()=>this.step(),250)},
   active(){return!!(this.cur||this.q.length)},
   clear(){this.q=[];this.cur=null},
   /* dernier message, tant qu'il est récent : relu quand on demande la répétition du guidage */
@@ -5306,7 +5311,7 @@ const Outbox={live:new Set(),
     const iv=setInterval(()=>{
       if(link.idle()&&Date.now()-t0>1200){clearInterval(iv);this.del(e.pid);this.live.delete(e.pid);setTimeout(()=>{try{link.close()}catch(x){}},1500);
         if(told)toast(`📡 ${e.sname||'Course'} : résultat transmis à l'organisateur`);return}
-      if(!told&&Date.now()-t0>7000){told=true;toast('📡✖ Pas de réseau : ton résultat partira dès que possible.',true)}
+      if(!told&&Date.now()-t0>7000){told=true;toast('📡✖ Pas de réseau : ton résultat partira dès que possible.',true);sayO('Pas de réseau. Votre résultat partira dès que possible.')}
     },400);
   },
   send(link,e){link.publishState(e.st);if(e.trk)link.publishTrack(e.pid,e.name,e.trk);if(e.my&&e.my.length)link.publishMsgs(e.pid,e.my)},
@@ -5363,8 +5368,8 @@ const Retour={on:false,
     this.on=false;clearInterval(this.tickI);if(this.unsub)this.unsub();this.unsub=null;store.del(this.key());PMsg.stop();GPS.stop();Wake.off();this.render();
     if(link){link.onRace=null;const e={code:this.code,pid:this.pid,name:this.name,sname:this.sname,st,trk,my,off:link.off};Outbox.send(link,e);Outbox.hold(link,e)}
     if(how==='ok'){Snd.ok();toast('✔ L\'organisateur est prévenu que tu es rentré(e)');Voice.say(tv('L\'organisateur est prévenu que tu es rentré.','L\'organisateur est prévenu que vous êtes rentré.'))}
-    else if(how==='closed')toast('L\'organisateur a clos la course : le suivi de ton retour est terminé.');
-    else if(how==='auto')toast('Suivi du retour arrêté après 4 heures.');
+    else if(how==='closed'){toast('L\'organisateur a clos la course : le suivi de ton retour est terminé.');sayO('L\'organisateur a clos la course. Le suivi de votre retour est terminé.')}
+    else if(how==='auto'){toast('Suivi du retour arrêté après 4 heures.');sayO('Suivi du retour arrêté après 4 heures.')}
   },
   render(){
     const b=$('#retBar');if(!b)return;b.hidden=!this.on;document.body.classList.toggle('ret-on',this.on);if(!this.on)return;
