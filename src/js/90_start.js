@@ -33,4 +33,6 @@ if(NATIVE&&P.app){try{P.app.addListener('appUrlOpen',e=>{const u=e&&e.url,g=orga
     if(v){Create.draft=dr;Create.open()}
   }
 })();
-window.ShadowCO={PMsg,OrgJoin,LayerPick,SpeedMeter,orgHash,orgaURL,QUICK_P,QUICK_O,PrintMap,GPS,Run,Org,Replay,Follow,TrainSetup,trackDist,appIntent,encTrack,decTrack,Join,RaceLink,Mqtt,deriveRace,seal,unseal,newCode,normCode,validCode,fmtCode,parseGPX,courseToGPX,Lib,Results,get courses(){return courses},settings:()=>settings,store,K};
+setTimeout(()=>{Retour.resume();Outbox.flush()},1500);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){Mqtt.all.forEach(m=>m.check());if(Retour.on)Retour.publish(true);if(current==='org')Org.render()}});
+window.ShadowCO={Retour,Outbox,MsgVoice,Bg,Voice,PMsg,OrgJoin,LayerPick,SpeedMeter,orgHash,orgaURL,QUICK_P,QUICK_O,PrintMap,GPS,Run,Org,Replay,Follow,TrainSetup,trackDist,appIntent,encTrack,decTrack,Join,RaceLink,Mqtt,deriveRace,seal,unseal,newCode,normCode,validCode,fmtCode,parseGPX,courseToGPX,Lib,Results,get courses(){return courses},settings:()=>settings,store,K};

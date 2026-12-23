@@ -159,7 +159,7 @@
   </div>
   <div class="simpad" id="runSimPad"></div>
   <div class="run-bar">
-    <button class="hold" id="runValidate">✔ Valider<small>appui long</small></button>
+    <button class="hold" id="runValidate" aria-label="Valider le poste">✔ Valider<small>appui long</small></button>
     <button class="hold" id="runFinish">🏁 Terminer<small>appui long</small></button>
     <button class="hold danger" id="runQuit">✖ Abandon<small>appui long</small></button>
   </div>
@@ -237,6 +237,7 @@
     <button type="button" id="orgMore" aria-label="Plus d'options">⋯</button>
   </div>
   <div id="orgSos" class="sosbar" role="alert" hidden></div>
+  <div id="orgBg" class="bgbar" hidden></div>
   <div class="orgmapwrap"><div id="orgMap" class="map"></div><div class="mapbtns"><button type="button" id="orgLayer" aria-label="Fond de carte">🗂</button><button type="button" id="orgFit" aria-label="Voir tout le monde">🗺</button></div></div>
   <div id="orgReplay" class="replay" hidden>
     <div class="rp-ctl"><button type="button" class="primary" id="rpPlay" aria-label="Lecture / pause">▶</button><input type="range" id="rpSlider" min="0" max="1000" value="0" aria-label="Moment de la course"><select id="rpSpeed" aria-label="Vitesse"><option value="10">×10</option><option value="30" selected>×30</option><option value="60">×60</option><option value="120">×120</option></select></div>
@@ -294,7 +295,12 @@
     </ul>
     <h2>Bon à savoir</h2>
     <ul>
-      <li>Le suivi passe par internet (4G). Sans réseau, la course continue et les données partent dès le retour de la connexion.</li>
+      <li>Le suivi passe par internet (4G). Sans réseau, la course continue et les données partent dès le retour de la connexion, même une arrivée ou un abandon (rouvre l'appli si tu l'avais fermée).</li>
+      <li><b>🆘 et messages</b> : ✓ veut dire que le relais les a reçus, ⏳ qu'ils attendent le réseau. Une alerte ⏳ n'est pas partie : en cas d'urgence, appelle le 112.</li>
+      <li><b>📍 Après un abandon</b> ou un arrêt en cours de route, l'organisateur continue de voir ta position et tu peux lui écrire, jusqu'à ce que tu touches « Je suis rentré(e) ».</li>
+      <li class="native-only">Organisateur : tant que le tableau de bord est ouvert, l'appli reste active écran éteint (notification permanente) et sonne pour chaque message et chaque alerte 🆘. Accepte la demande « rester active » d'Android, et ne balaie pas l'appli de la liste des applis récentes.</li>
+      <li class="web-only">Organisateur sur navigateur : garde la page du tableau de bord affichée, l'écran reste allumé. Page masquée ou téléphone verrouillé, les alertes n'arrivent pas.</li>
+      <li>Avec un lecteur d'écran ou un clavier, les boutons « appui long » s'activent d'un simple clic, suivi d'une confirmation.</li>
       <li class="web-only">Sur navigateur (iPhone notamment), garde l'écran allumé pendant la course pour que la position continue d'être envoyée.</li>
       <li class="native-only">Sur l'appli Android, le suivi continue téléphone verrouillé (notification « Shadow CO – GPS actif »).</li>
       <li>Relais : les données passent par un service public gratuit, chiffrées avec le code de la course. Pense à « Effacer la course du relais » à la fin (menu ⋯).</li>
@@ -314,6 +320,11 @@
 <div id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
   <header class="bar"><h1 id="sheetTitle" tabindex="-1"></h1><button type="button" class="primary sheetClose">✔ Fermer</button></header>
   <main id="sheetBody"></main>
+</div>
+<div id="retBar" role="region" aria-label="Suivi de ton retour" hidden>
+  <p>📍 <b>L'organisateur suit ton retour</b> <small id="retNet"></small></p>
+  <div id="retSos" class="sosbar" role="status" hidden></div>
+  <div class="retbtns"><button type="button" class="pmsgBtn">💬 Messages / 🆘<span class="pmsgBadge badge" hidden></span></button><button type="button" class="primary" id="retOk">✔ Je suis rentré(e)</button></div>
 </div>
 <div id="toast" role="status"></div>
 <div id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">

@@ -295,3 +295,18 @@ ul.chat .sys{text-align:center;color:var(--warn);font-size:.85rem}
 .htabs button{min-height:58px;font-size:1rem;border-width:2px;flex-direction:column;gap:0}
 .htabs button[aria-pressed=true]{background:var(--acc);color:#000;border-color:var(--acc)}
 .brand h1:focus{outline:none}
+
+/* fiabilité (1.6) : suivi du retour, rappels, envois en attente */
+.runner *,.rmk *{pointer-events:none}
+#retBar{position:fixed;left:0;right:0;bottom:0;z-index:1500;background:#06262c;border-top:3px solid #00B4D8;padding:.55rem .7rem calc(.6rem + var(--sab));display:flex;flex-direction:column;gap:.45rem}
+#retBar[hidden]{display:none}
+#retBar p{margin:0}#retBar small{color:#bfe9f2}
+.retbtns{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.retbtns button{min-height:56px;font-size:1rem;border-width:2px;padding:.3rem .5rem}
+#retBar .sosbar{margin:0}
+body.ret-on .screen{padding-bottom:170px}
+body.ret-on #toast{bottom:calc(170px + var(--sab))}body.ret-on #toast:not(.show){transform:translateX(-50%) translateY(calc(150% + 170px))}
+#retNet{display:block}
+.bgbar{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;justify-content:space-between;margin:.3rem .5rem;padding:.45rem .6rem;border:2px solid #555;border-radius:12px;font-size:.9rem;background:#141414}
+.bgbar[hidden]{display:none}
+.msg .wait{color:var(--warn);font-weight:700}

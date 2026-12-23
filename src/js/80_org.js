@@ -51,7 +51,7 @@ $('#osCreate').onclick=()=>OrgSetup.create();
 const profIcon=st=>st.og==='blind'?' 👂':st.og==='low'?' 👁':'';
 const PALETTE=['#E6194B','#3CB44B','#4363D8','#F58231','#911EB4','#42D4F4','#F032E6','#9A6324','#000075','#808000','#469990','#DC143C','#2E8B57','#8B008B','#FF4500','#1E90FF'];
 const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runners:{},trails:{},tracks:{},tickI:null,focus:null,lastSave:0,
-  omsgs:new Map(),myMsgs:[],orgs:{},ev:{},lastRead:0,chatBox:null,chatTo:'all',openedAt:0,oh:null,raceSeen:false,
+  omsgs:new Map(),myMsgs:[],orgs:{},ev:{},lastRead:0,chatBox:null,chatTo:'all',openedAt:0,oh:null,raceSeen:false,mk:{},_ft:{},ring:{},
   statusLabel(s,kind){return(kind==='train'?{open:'en cours',closed:'terminée',deleted:'archivée'}:{open:'inscriptions ouvertes',started:'en cours',closed:'close',deleted:'archivée'})[s]||s},
   isTrain(){return!!this.o&&this.o.kind==='train'},
   fitAll(){const b=L.latLngBounds([]);if(this.o.course)this.o.course.points.forEach(p=>b.extend([p.lat,p.lon]));
@@ -62,13 +62,15 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
     if(!store.set(this.dataKey(),{runners:this.runners,tracks:tr,saved:Date.now(),msgs:[...this.omsgs.values()].sort((a,b)=>a.t-b.t).slice(-300),my:this.myMsgs.slice(-40),ev:this.ev,orgs:this.orgs,lastRead:this.lastRead}))toast('Mémoire pleine : exporte les résultats.',true)},
   saveSoon(){if(Date.now()-this.lastSave>15000)this.saveData()},
   /* trace la plus complète : trace envoyée par le coureur + positions reçues en direct */
-  fullTrack(pid){const a=(this.tracks[pid]||[]).concat(this.trails[pid]||[]).sort((x,y)=>x[2]-y[2]),o=[];
+  fullTrack(pid){const x=this.tracks[pid]||[],y=this.trails[pid]||[],k=x.length+':'+y.length+':'+(x.length?x[x.length-1][2]:0)+':'+(y.length?y[y.length-1][2]:0),c=this._ft[pid];
+    if(c&&c.k===k)return c.v;const v=this.joinTrack(pid);this._ft[pid]={k,v};return v},
+  joinTrack(pid){const a=(this.tracks[pid]||[]).concat(this.trails[pid]||[]).sort((x,y)=>x[2]-y[2]),o=[];
     for(const q of a){const l=o[o.length-1];if(!l||q[2]-l[2]>=1500)o.push(q)}return o},
   save(){const all=store.get(K.orgs,[]),i=all.findIndex(x=>x.code===this.o.code);if(i>=0)all[i]=this.o;else all.push(this.o);store.set(K.orgs,all)},
   resume(code){const o=store.get(K.orgs,[]).find(x=>x.code===code);if(o)this.open(o)},
   async open(o){
     this.o=o;this.runners={};this.trails={};this.tracks={};this.focus=null;Replay.close(true);show('org');
-    this.omsgs=new Map();this.myMsgs=[];this.orgs={};this.ev={};this.lastRead=Date.now();this.openedAt=Date.now();this.raceSeen=false;
+    this.omsgs=new Map();this.myMsgs=[];this.orgs={};this.ev={};this.lastRead=Date.now();this.openedAt=Date.now();this.raceSeen=false;this._ft={};this.ring={};this.clearRun();
     const sd=store.get(this.dataKey(),null);
     if(sd){this.runners=sd.runners||{};Object.entries(sd.tracks||{}).forEach(([pid,e])=>{this.tracks[pid]=decTrack(e)});
       (sd.msgs||[]).forEach(m=>this.omsgs.set(m.id,m));this.myMsgs=sd.my||[];this.ev=sd.ev||{};this.orgs=sd.orgs||{};this.lastRead=sd.lastRead||Date.now()}
@@ -78,7 +80,8 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
     if(!this.map){this.map=makeMap($('#orgMap'),'org');this.lay=L.layerGroup().addTo(this.map);this.runLay=L.layerGroup().addTo(this.map)}else setMapStyle(this.map);
     const b=tr?(this.lay.clearLayers(),null):drawCourse(this.lay,o.course,{mode:o.course.mode});this.fitted=false;
     setTimeout(()=>{this.map.invalidateSize();if(b)this.map.fitBounds(b,{padding:[30,30],maxZoom:18});else if(tr){this.fitted=this.fitAll();if(!this.fitted&&GPS.last)this.map.setView([GPS.last.lat,GPS.last.lon],15)}},80);
-    this.render();this.badge();
+    this.render();this.badge();Bg.hint();
+    if(o.status==='open'||o.status==='started')Bg.start(`${APP.name} – ${o.name}`,'Suivi actif : messages et alertes SOS reçus même écran éteint.');
     if(o.status==='deleted'){$('#orgNet').textContent='🗄';$('#orgNet').title='Course archivée sur cet appareil';return}
     this.oh=o.token?await orgHash(o.code,o.token):(o.oh||null);
     const{key,tid}=await deriveRace(o.code);this.key=key;this.base='shco/v1/'+tid;
@@ -87,23 +90,35 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
       if(!c)return;this.presence();if(this.myMsgs.length)this.publishMsgs();
       clearTimeout(this.rsT);if(!o.pubd){this.publishRace();return}
       this.raceSeen=false;this.rsT=setTimeout(()=>{if(!this.raceSeen&&this.o===o)this.publishRace()},2500)};
-    m.onMessage(async(topic,pl)=>{
+    m.onMessage(async(topic,pl,old)=>{
       const b0=this.base+'/';if(!topic.startsWith(b0))return;const sub=topic.slice(b0.length);
       if(sub==='race'){this.onRaceMsg(pl);return}
-      if(!pl.length)return;
+      if(!pl.length||sub.startsWith('a/'))return;
       let d;try{d=await unseal(this.key,pl)}catch(e){return}if(!d)return;
       if(sub.startsWith('t/')){if(d.pid){this.tracks[d.pid]=mergeTracks(this.tracks[d.pid],decTrack(d));this.saveSoon()}return}
-      if(sub.startsWith('p/')){if(d.pid)this.onRunner(d);return}
+      if(sub.startsWith('p/')){if(d.pid){if(!old)d.rx=Date.now();this.onRunner(d)}return}
+      if(sub.startsWith('q/')){const b=await seal(this.key,{v:1,type:'a',t1:d.t1,t:Date.now(),oid:o.oid});if(this.m===m)m.publish(b0+'a/'+sub.slice(2),b,false);return}
       if(sub.startsWith('m/')){this.onMsgs(d.list,false);return}
       if(sub.startsWith('mo/')){this.onMsgs(d.list,true);return}
       if(sub.startsWith('o/')){if(d.oid&&d.oid!==o.oid){this.orgs[d.oid]={name:d.name,t:d.t};this.saveSoon()}}
     });
-    ['race','p/+','t/+','m/+','mo/+','o/+'].forEach(t=>m.subscribe(this.base+'/'+t));m.connect();
-    clearInterval(this.tickI);this.tickI=setInterval(()=>{if(current==='org')this.render();if(Date.now()-(this.lastPres||0)>60000)this.presence()},1000);
+    ['race','p/+','t/+','m/+','mo/+','o/+','q/+'].forEach(t=>m.subscribe(this.base+'/'+t));m.connect();
+    clearInterval(this.tickI);this.tickI=setInterval(()=>{if(current==='org'&&document.visibilityState!=='hidden')this.render();this.beat()},1000);
   },
-  leave(){Replay.close(true);clearInterval(this.tickI);clearTimeout(this.rsT);if(this.chatBox&&Sheet.open)Sheet.hide();if(this.o&&(Object.keys(this.runners).length||this.omsgs.size))this.saveData();if(this.m){this.m.close();this.m=null}},
+  /* présence, et rappel des SOS non pris en charge : toutes les 30 s pendant 15 min */
+  beat(){
+    const now=Date.now();if(now-(this.lastPres||0)>60000)this.presence();
+    Object.values(this.runners).forEach(st=>{if(!this.sosOn(st)||now-st.sos>900000||now-(this.ring[st.pid]||0)<30000||this.ackOf(st))return;this.ringSos(st)});
+  },
+  ringSos(st){this.ring[st.pid]=Date.now();Snd.unlock();Snd.sos();vib([600,200,600,200,900]);notifyNative('🆘 '+(st.name||'Coureur'),'demande de l\'aide','sos')},
+  clearRun(){if(this.runLay)this.runLay.clearLayers();this.mk={}},
+  /* rendu regroupé : au plus deux fois par seconde quand beaucoup de positions arrivent */
+  renderSoon(){if(this._rs||document.visibilityState==='hidden')return;this._rs=setTimeout(()=>{this._rs=null;if(current==='org')this.render()},500)},
+  leave(){
+    if(this.o&&(this.o.status==='open'||this.o.status==='started')&&Object.values(this.runners).some(st=>st.status==='running'||st.status==='waiting'||(st.ret&&!st.back)))toast('⚠ Hors du tableau de bord, tu ne reçois plus les messages ni les alertes SOS.',true);
+    Bg.stop();Replay.close(true);clearInterval(this.tickI);clearTimeout(this.rsT);if(this.chatBox&&Sheet.open)Sheet.hide();if(this.o&&(Object.keys(this.runners).length||this.omsgs.size))this.saveData();if(this.m){this.m.close();this.m=null}},
   raceMsg(){const o=this.o,c=o.course;return{v:1,type:'race',kind:o.kind||'race',name:o.name,course:c?{mode:c.mode,timeLimit:c.timeLimit,penalty:c.penalty,points:c.points}:null,opts:o.opts,status:o.status,startAt:o.startAt,created:o.created,
-    oh:this.oh||undefined,upd:o.rupd||0,by:o.oname}},
+    oh:this.oh||undefined,upd:o.rupd||0,by:o.oname,src:o.src}},
   async publishRace(){if(!this.m||!this.key||this.o.status==='deleted')return;this.raceSeen=true;this.m.publish(this.base+'/race',await seal(this.key,this.raceMsg()),true);if(!this.o.pubd){this.o.pubd=true;this.save()}},
   /* changement de statut fait par cet organisateur : diffusé aux autres organisateurs et aux coureurs */
   async setStatus(ch){Object.assign(this.o,ch,{rupd:Date.now()});this.save();await this.publishRace()},
@@ -114,7 +129,7 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
       if(this.m){this.m.close();this.m=null}$('#orgNet').textContent='🗄';this.render();return}
     let r;try{r=await unseal(this.key,pl)}catch(e){return}if(!r)return;this.raceSeen=true;clearTimeout(this.rsT);
     const ru=r.upd||0,lu=o.rupd||0;
-    if(ru>lu){const was=o.status;Object.assign(o,{status:r.status,startAt:r.startAt,rupd:ru});if(!o.oh&&r.oh)o.oh=r.oh;this.save();
+    if(ru>lu){const was=o.status;Object.assign(o,{status:r.status,startAt:r.startAt,rupd:ru,src:r.src});if(!o.oh&&r.oh)o.oh=r.oh;this.save();
       if(was!==r.status){const who=r.by?` par ${r.by}`:'';toast(r.status==='started'?`🏁 Départ lancé${who}`:r.status==='closed'?(o.kind==='train'?`Séance terminée${who}`:`Course close${who}`):'Statut mis à jour'+who);if(r.status==='started'){Snd.fanfare();vib([300,100,300])}}
       this.render();return}
     const k=x=>JSON.stringify([x.status,x.startAt||null,x.oh||null,x.upd||0]);
@@ -123,12 +138,14 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
   presence(){if(!this.m||!this.m.connected||!this.key||this.o.status==='deleted')return;this.lastPres=Date.now();
     seal(this.key,{v:1,type:'o',oid:this.o.oid,name:this.o.oname,t:Date.now()}).then(b=>{if(this.m)this.m.publish(this.base+'/o/'+this.o.oid,b,true)})},
   onRunner(st){
-    const prev=this.runners[st.pid];if(prev&&prev.upd>st.upd)return;
+    const prev=this.runners[st.pid],ord=x=>x.k||x.upd||0;
+    /* k : heure brute du téléphone, sert seulement à écarter un état plus ancien arrivé après coup */
+    if(prev&&ord(prev)>ord(st)&&ord(prev)-ord(st)<60000)return;
     this.runners[st.pid]=st;
     if(st.pos){const tr=this.trails[st.pid]||(this.trails[st.pid]=[]),l=tr[tr.length-1];if(!l||l[2]!==st.pos.t){tr.push([st.pos.lat,st.pos.lon,st.pos.t]);if(tr.length>400)tr.shift()}}
     if(this.isTrain()&&!this.fitted&&st.pos&&this.map){this.fitted=true;this.map.setView([st.pos.lat,st.pos.lon],Math.max(this.map.getZoom(),16))}
     this.events(st);
-    this.saveSoon();if(current==='org')this.render();
+    this.saveSoon();this.renderSoon();
   },
   /* arrêt manuel par le coureur, alerte SOS : signalés une seule fois */
   events(st){
@@ -139,10 +156,11 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
         const txt=st.status==='abandoned'?`✖ ${nm} a abandonné`:st.status==='stopped'?`⏹ ${nm} a arrêté son suivi`:`🏁 ${nm} a terminé son parcours manuellement`;
         this.addSys('end-'+st.pid+'-'+t,t,txt);
         if(now-t<180000){Snd.warn();vib([300,120,300]);toast(txt,true)}}}
+    if(st.back&&this.ev[st.pid+':back']!==st.back){this.ev[st.pid+':back']=st.back;const txt=`✔ ${nm} est bien rentré(e)`;this.addSys('back-'+st.pid+'-'+st.back,st.back,txt);if(now-st.back<600000){Snd.ok();toast(txt)}}
     if(st.sos&&now-st.sos<SOS_MS)this.sosAlert(st.pid,st.sos,nm);
   },
   sosAlert(pid,t,nm){const key=pid+':sos';if(this.ev[key]>=t)return;this.ev[key]=t;
-    if(Date.now()-t<SOS_MS){Snd.unlock();Snd.sos();vib([600,200,600,200,900]);toast(`🆘 ${nm} demande de l'aide !`,true);notifyNative('🆘 '+nm,'demande de l\'aide');this.saveSoon();this.render()}},
+    if(Date.now()-t<SOS_MS){this.ringSos(this.runners[pid]||{pid,name:nm});toast(`🆘 ${nm} demande de l'aide !`,true);this.saveSoon();this.render()}},
   addSys(id,t,text){if(this.omsgs.has(id))return;this.omsgs.set(id,{id,t,sys:true,text});this.renderChat()},
   color(pid){let h=0;for(const ch of pid)h=(h*31+ch.charCodeAt(0))>>>0;return PALETTE[h%PALETTE.length]},
   ptById(id){return this.o.course.points.find(p=>p.id===id)},
@@ -152,10 +170,10 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
     const vis=(st.visited||[]).map(v=>Object.assign({},v,{p:pts.find(p=>p.id===v.id)})).filter(v=>v.p);
     const done=vis.filter(v=>v.p.type==='control').length,last=vis[vis.length-1];
     const el=st.startAt?((st.finishAt||now)-st.startAt):null;
-    const tr=this.trails[st.pid]||[],age=st.upd?now-st.upd:Infinity;
-    let immobile=false;if(st.status==='running'&&tr.length>2){const recent=tr.filter(q=>now-q[2]<300000);if(recent.length>2&&now-recent[0][2]>240000){const c0={lat:recent[0][0],lon:recent[0][1]};immobile=recent.every(q=>dist(c0,{lat:q[0],lon:q[1]})<25)}}
+    const tr=this.trails[st.pid]||[],age=this.age(st,now);
+    let immobile=false;if((st.status==='running'||(st.ret&&!st.back))&&tr.length>2){const recent=tr.filter(q=>now-q[2]<300000);if(recent.length>2&&now-recent[0][2]>240000){const c0={lat:recent[0][0],lon:recent[0][1]};immobile=recent.every(q=>dist(c0,{lat:q[0],lon:q[1]})<25)}}
     const mv=this.moveInfo(st,el,age);
-    return{done,n:ctrls.length,last,el,age,stale:age>90000&&(st.status==='running'||st.status==='waiting'),immobile,missing:ctrls.length-done,manual:vis.some(v=>v.m==='manual'),dist:mv.dist,spd:mv.spd,speed:mv.avg};
+    return{done,n:ctrls.length,last,el,age,stale:age>90000&&(st.status==='running'||st.status==='waiting'||(!!st.ret&&!st.back)),immobile,missing:ctrls.length-done,manual:vis.some(v=>v.m==='manual'),dist:mv.dist,spd:mv.spd,speed:mv.avg};
   },
   /* distance depuis le départ, vitesse instantanée et moyenne (les anciennes versions n'envoient pas la distance : calculée sur la trace) */
   moveInfo(st,el,age){
@@ -171,19 +189,22 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
     return a&&b&&b[2]-a[2]>3000&&now-b[2]<45000?dist({lat:a[0],lon:a[1]},{lat:b[0],lon:b[1]})/((b[2]-a[2])/1000):null;
   },
   trainInfo(st){
-    const now=Date.now(),age=st.upd?now-st.upd:Infinity,stale=age>90000&&st.status==='running';
+    const now=Date.now(),age=this.age(st,now),stale=age>90000&&st.status==='running';
     const end=st.finishAt||(stale?st.upd:now),el=st.startAt?Math.max(0,end-st.startAt):null,ft=this.fullTrack(st.pid);
     const d=Math.max(st.dist||0,trackDist(ft)),tr=this.trails[st.pid]||[];
     let immobile=false;if(st.status==='running'){const recent=tr.filter(q=>now-q[2]<300000);if(recent.length>2&&now-recent[0][2]>240000){const c0={lat:recent[0][0],lon:recent[0][1]};immobile=recent.every(q=>dist(c0,{lat:q[0],lon:q[1]})<25)}}
     return{train:true,el,dist:d,speed:el>30000&&d>0?d/(el/1000):null,spd:this.curSpeed(st,age),age,stale,immobile,n:ft.length,done:0,missing:0,last:null,manual:false};
   },
   mvTxt(i){return`📏 ${fmtDist(i.dist||0)}${i.spd!=null?(i.spd<0.3?' · ⏸ à l\'arrêt':` · ⚡ ${kmh(i.spd)}`):''}${i.speed?` · moy. ${kmh(i.speed)}`:''}`},
+  /* ancienneté des nouvelles : heure de réception, sinon heure d'envoi (état gardé par le relais) */
+  age(st,now){return st.rx?now-st.rx:st.upd?now-st.upd:Infinity},
   sosOn(st){return!!(st.sos&&Date.now()-st.sos<SOS_MS)},
-  ackOf(pid,t){let a=null;this.omsgs.forEach(m=>{if(m.role==='o'&&m.k==='ack'&&m.to===pid&&m.t>=t)a=m.name});return a},
-  sosTag(st){if(!this.sosOn(st))return'';const a=this.ackOf(st.pid,st.sos);return`<span class="al sos">🆘 demande d'aide à ${hm(st.sos)}${a?' · '+esc(a)+' s\'en occupe':''}</span>`},
+  /* réponse d'un organisateur à cette demande : par son repère (si), sinon par l'heure (versions précédentes) */
+  ackOf(st){let a=null;this.omsgs.forEach(m=>{if(m.role==='o'&&m.k==='ack'&&m.to===st.pid&&(m.re&&st.si?m.re===st.si:m.t>=st.sos))a=m.name});return a},
+  sosTag(st){if(!this.sosOn(st))return'';const a=this.ackOf(st);return`<span class="al sos">🆘 demande d'aide à ${hm(st.sos)}${a?' · '+esc(a)+' s\'en occupe':''}</span>`},
   renderSos(){
     const el=$('#orgSos');if(!el)return;const list=Object.values(this.runners).filter(st=>this.sosOn(st));
-    const h=list.map(st=>{const a=this.ackOf(st.pid,st.sos);return`<div class="sosrow"><span><b>🆘 ${esc(st.name)}</b> demande de l'aide (${hm(st.sos)})${a?` · ✔ ${esc(a)} s'en occupe`:''}</span>
+    const h=list.map(st=>{const a=this.ackOf(st);return`<div class="sosrow"><span><b>🆘 ${esc(st.name)}</b> demande de l'aide (${hm(st.sos)})${a?` · ✔ ${esc(a)} s'en occupe`:''}</span>
       <span class="sosbtns"><button type="button" class="mini" data-sosgo="${st.pid}">📍 Voir</button>${a?'':`<button type="button" class="mini primary" data-sosack="${st.pid}">✔ J'arrive</button>`}<button type="button" class="mini" data-soschat="${st.pid}">💬</button></span></div>`}).join('');
     if(h!==this._sosH){this._sosH=h;el.innerHTML=h}el.hidden=!list.length;
   },
@@ -200,8 +221,9 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
   },
   stLabel(st,i){
     if(this.isTrain())return st.status==='running'?'📍 suivi actif':st.status==='stopped'?'⏹ arrêté par le pratiquant':'⏹ séance terminée';
-    if(st.status==='waiting')return'⏳ en attente';if(st.status==='abandoned')return'✖ abandon';if(st.status==='closed')return'⏹ arrêtée par l\'organisation';
-    if(st.status==='finished')return st.endBy==='runner'?'🏁 terminé (manuel)':'🏁 arrivé';return'🏃 en course';
+    const bk=st.back?` · ✔ rentré(e) à ${hm(st.back)}`:st.ret?' · 🚶 sur le retour':'';
+    if(st.status==='waiting')return'⏳ en attente';if(st.status==='abandoned')return'✖ abandon'+bk;if(st.status==='closed')return'⏹ arrêtée par l\'organisation';
+    if(st.status==='finished')return st.endBy==='runner'?'🏁 terminé (manuel)'+bk:'🏁 arrivé';return'🏃 en course';
   },
   render(){
     const o=this.o;if(!o||Replay.on)return;
@@ -212,34 +234,39 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
     if(this.isTrain()){this.renderTrain();return}
     const sc=o.course.mode==='score',rk=this.ranking(),now=Date.now();
     const cnt={running:0,finished:0,waiting:0};rk.forEach(r=>{if(cnt[r.st.status]!=null)cnt[r.st.status]++});
-    const raceEl=o.startAt?now-o.startAt:null;
-    $('#orgCount').innerHTML=`<b>${rk.length}</b> coureur${rk.length>1?'s':''} · ${cnt.running} en course · ${cnt.finished} arrivé${cnt.finished>1?'s':''} · ${cnt.waiting} en attente${raceEl!=null&&o.status==='started'?` · ⏱ ${fmtTime(raceEl)}`:''}`;
-    $('#orgList').innerHTML=rk.length?rk.map(({st,i},k)=>{
+    const raceEl=o.startAt?now-o.startAt:null,nret=rk.filter(r=>r.st.ret&&!r.st.back).length;
+    $('#orgCount').innerHTML=`<b>${rk.length}</b> coureur${rk.length>1?'s':''} · ${cnt.running} en course · ${cnt.finished} arrivé${cnt.finished>1?'s':''} · ${cnt.waiting} en attente${nret?` · 🚶 ${nret} sur le retour`:''}${raceEl!=null&&o.status==='started'?` · ⏱ ${fmtTime(raceEl)}`:''}`;
+    syncRows($('#orgList'),rk.map(({st,i},k)=>{
       const col=this.color(st.pid),lastTxt=i.last?(i.last.p.type==='finish'?'arrivée':i.last.p.type==='start'?'départ':'poste '+shortLabel(o.course.points,o.course.points.indexOf(i.last.p)))+' à '+fmtTime(i.last.el):'—';
       const alerts=this.sosTag(st)+(i.stale?`<span class="al">📡 sans nouvelles depuis ${fmtTime(i.age)}</span>`:'')+(i.immobile?'<span class="al">⚠ immobile depuis 4 min</span>':'')+(i.manual?'<span class="al soft">validation manuelle</span>':'');
-      return`<li><button type="button" class="runner${this.focus===st.pid?' sel':''}" data-pid="${st.pid}"><span class="dot" style="background:${col}">${k+1}</span><span class="rn"><b>${esc(st.name)}</b><small>${this.stLabel(st,i)} · ${sc?`${st.net||0} pts · `:''}${i.done}/${i.n} postes · dernier : ${lastTxt}</small>${st.status!=='waiting'?`<small class="mv">${this.mvTxt(i)}</small>`:''}${alerts?`<small>${alerts}</small>`:''}</span><span class="rt">${i.el!=null?fmtTime(i.el):'—'}<small>${st.bat!=null?'🔋'+st.bat+'%':''}${st.app==='android'?' 🤖':''}${profIcon(st)}</small></span></button></li>`}).join('')
-      :`<li class="hint">Personne n'a encore rejoint la course. Montre le QR code ou donne le code <b>${fmtCode(o.code)}</b>.</li>`;
+      return{k:st.pid,cls:'runner'+(this.focus===st.pid?' sel':''),h:`<span class="dot" style="background:${col}">${k+1}</span><span class="rn"><b>${esc(st.name)}</b><small>${this.stLabel(st,i)} · ${sc?`${st.net||0} pts · `:''}${i.done}/${i.n} postes · dernier : ${lastTxt}</small>${st.status!=='waiting'?`<small class="mv">${this.mvTxt(i)}</small>`:''}${alerts?`<small>${alerts}</small>`:''}</span><span class="rt">${i.el!=null?fmtTime(i.el):'—'}<small>${st.bat!=null?'🔋'+st.bat+'%':''}${st.app==='android'?' 🤖':''}${profIcon(st)}</small></span>`}}),
+      `<li class="hint">Personne n'a encore rejoint la course. Montre le QR code ou donne le code <b>${fmtCode(o.code)}</b>.</li>`);
     this.drawRunners();
   },
   renderTrain(){
     const o=this.o,rk=this.ranking(),act=rk.filter(r=>r.st.status==='running').length,ses=o.startAt?Date.now()-o.startAt:null;
     $('#orgCount').innerHTML=`<b>${rk.length}</b> pratiquant${rk.length>1?'s':''} · ${act} suivi${act>1?'s':''} actif${act>1?'s':''}${ses!=null&&o.status==='open'?` · séance depuis ${fmtTime(ses)}`:''}`;
-    $('#orgList').innerHTML=rk.length?rk.map(({st,i})=>{
+    syncRows($('#orgList'),rk.map(({st,i})=>{
       const col=this.color(st.pid),ini=st.name.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
       const alerts=this.sosTag(st)+(i.stale?`<span class="al">📡 sans nouvelles depuis ${fmtTime(i.age)}</span>`:'')+(i.immobile?'<span class="al">⚠ immobile depuis 4 min</span>':'');
-      return`<li><button type="button" class="runner${this.focus===st.pid?' sel':''}" data-pid="${st.pid}"><span class="dot" style="background:${col}">${esc(ini)}</span><span class="rn"><b>${esc(st.name)}</b><small>${this.stLabel(st,i)}</small><small class="mv">${this.mvTxt(i)}</small>${alerts?`<small>${alerts}</small>`:''}</span><span class="rt">${i.el!=null?fmtTime(i.el):'—'}<small>${st.bat!=null?'🔋'+st.bat+'%':''}${st.app==='android'?' 🤖':''}${profIcon(st)}</small></span></button></li>`}).join('')
-      :`<li class="hint">Personne n'a encore rejoint la séance. Montre le QR code ou donne le code <b>${fmtCode(o.code)}</b>.</li>`;
+      return{k:st.pid,cls:'runner'+(this.focus===st.pid?' sel':''),h:`<span class="dot" style="background:${col}">${esc(ini)}</span><span class="rn"><b>${esc(st.name)}</b><small>${this.stLabel(st,i)}</small><small class="mv">${this.mvTxt(i)}</small>${alerts?`<small>${alerts}</small>`:''}</span><span class="rt">${i.el!=null?fmtTime(i.el):'—'}<small>${st.bat!=null?'🔋'+st.bat+'%':''}${st.app==='android'?' 🤖':''}${profIcon(st)}</small></span>`}}),
+      `<li class="hint">Personne n'a encore rejoint la séance. Montre le QR code ou donne le code <b>${fmtCode(o.code)}</b>.</li>`);
     this.drawRunners();
   },
+  /* marqueurs et traces conservés d'un rendu à l'autre : seul ce qui a changé est redessiné */
   drawRunners(){
-    this.runLay.clearLayers();const now=Date.now();
+    const seen=new Set();
     Object.values(this.runners).forEach(st=>{
-      if(!st.pos)return;const col=this.color(st.pid),i=this.info(st),tr=this.fullTrack(st.pid);
-      if(tr.length>1)L.polyline(tr.map(q=>[q[0],q[1]]),{color:col,weight:3,opacity:.6,interactive:false}).addTo(this.runLay);
-      const ini=st.name.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
-      L.marker([st.pos.lat,st.pos.lon],{icon:L.divIcon({className:'rmk'+(i.stale?' stale':'')+(i.immobile?' alert':'')+(this.sosOn(st)?' sos':'')+(this.focus===st.pid?' sel':''),html:`<span style="background:${col}">${esc(ini)}</span><em>${esc(st.name)}</em>`,iconSize:[34,34],iconAnchor:[17,17]}),zIndexOffset:this.focus===st.pid?3000:1000})
-        .on('click',()=>this.select(st.pid)).addTo(this.runLay);
+      if(!st.pos)return;seen.add(st.pid);const col=this.color(st.pid),i=this.info(st),tr=this.fullTrack(st.pid),e=this.mk[st.pid]||(this.mk[st.pid]={});
+      if(tr.length>1&&e.tr!==tr){e.tr=tr;const ll=tr.map(q=>[q[0],q[1]]);if(e.line)e.line.setLatLngs(ll);else e.line=L.polyline(ll,{color:col,weight:3,opacity:.6,interactive:false}).addTo(this.runLay)}
+      const ini=st.name.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase(),cls='rmk'+(i.stale?' stale':'')+(i.immobile?' alert':'')+(this.sosOn(st)?' sos':'')+(this.focus===st.pid?' sel':''),k=cls+'|'+st.name;
+      if(!e.m){e.m=L.marker([st.pos.lat,st.pos.lon],{title:st.name,zIndexOffset:1000}).on('click',()=>this.select(st.pid));e.k=null}
+      else if(e.la!==st.pos.lat||e.lo!==st.pos.lon)e.m.setLatLng([st.pos.lat,st.pos.lon]);
+      e.la=st.pos.lat;e.lo=st.pos.lon;
+      if(e.k!==k){e.k=k;e.m.setIcon(L.divIcon({className:cls,html:`<span style="background:${col}">${esc(ini)}</span><em>${esc(st.name)}</em>`,iconSize:[34,34],iconAnchor:[17,17]}));e.m.setZIndexOffset(this.focus===st.pid?3000:1000)}
+      if(!this.runLay.hasLayer(e.m))e.m.addTo(this.runLay);
     });
+    Object.keys(this.mk).forEach(pid=>{if(!seen.has(pid)){const e=this.mk[pid];[e.m,e.line].forEach(x=>{if(x)this.runLay.removeLayer(x)});delete this.mk[pid]}});
   },
   select(pid){
     this.focus=this.focus===pid?null:pid;const st=this.runners[pid];
@@ -278,13 +305,14 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
   async launch(){
     const n=Object.values(this.runners).filter(r=>r.status==='waiting').length;
     const v=await modal({title:'Lancer le départ ?',body:`<p>${n} coureur${n>1?'s':''} en attente. Tous les chronos démarrent maintenant.</p>`,buttons:[{label:'▶ Lancer',value:true,primary:true},{label:'Annuler',value:false}]});
-    if(!v)return;await this.setStatus({status:'started',startAt:Date.now()});Snd.fanfare();vib([300,100,300]);toast('🏁 Départ lancé !');this.render();
+    if(!v)return;await this.setStatus({status:'started',startAt:Date.now(),src:this.o.oid});Snd.fanfare();vib([300,100,300]);toast('🏁 Départ lancé !');this.render();
   },
   async close(){
-    const tr=this.isTrain();
-    const v=await modal(tr?{title:'Terminer la séance ?',body:'<p>Le suivi s\'arrête sur tous les téléphones. Le bilan et le replay restent disponibles.</p>',buttons:[{label:'⏹ Terminer',value:true,danger:true},{label:'Annuler',value:false}]}
-      :{title:'Clore la course ?',body:'<p>Les coureurs encore en course sont arrêtés et leurs temps enregistrés.</p>',buttons:[{label:'🏁 Clore',value:true,danger:true},{label:'Annuler',value:false}]});
-    if(!v)return;await this.setStatus({status:'closed'});toast(tr?'Séance terminée':'Course close');setTimeout(()=>{if(this.o)this.saveData()},6000);this.render();
+    const tr=this.isTrain(),rs=Object.values(this.runners),nr=rs.filter(st=>st.status==='running').length,nb=rs.filter(st=>st.ret&&!st.back).length;
+    const warn=nr||nb?`<p class="warnbox">⚠ ${[nr?`${nr} ${tr?'suivi':'coureur'}${nr>1?'s':''} encore ${tr?'actif':'en course'}${tr&&nr>1?'s':''}`:'',nb?`${nb} personne${nb>1?'s':''} sur le retour`:''].filter(Boolean).join(' et ')} : tu ne recevras plus leur position, leurs messages ni leurs SOS.</p>`:'';
+    const v=await modal(tr?{title:'Terminer la séance ?',body:'<p>Le suivi s\'arrête sur tous les téléphones. Le bilan et le replay restent disponibles.</p>'+warn,buttons:[{label:'⏹ Terminer',value:true,danger:true},{label:'Annuler',value:false}]}
+      :{title:'Clore la course ?',body:'<p>Les coureurs encore en course sont arrêtés et leurs temps enregistrés.</p>'+warn,buttons:[{label:'🏁 Clore',value:true,danger:true},{label:'Annuler',value:false}]});
+    if(!v)return;await this.setStatus({status:'closed'});toast(tr?'Séance terminée':'Course close');setTimeout(()=>{if(this.o)this.saveData()},6000);const o=this.o;setTimeout(()=>{if(this.o===o&&o.status==='closed')Bg.stop()},120000);this.render();
   },
   showQR(){
     const o=this.o,url=joinURL(o.code),q=qrcode(0,'M');q.addData(url);q.make();
@@ -355,12 +383,14 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
   notify(m,org){Snd.unlock();Snd.msg();vib([80,60,80]);toast(`💬 ${m.name||'?'}${org?' (orga)':''} : ${m.text}`);notifyNative('💬 '+(m.name||''),m.text)},
   sendMsg(to,text,q){
     text=String(text||'').trim().slice(0,400);if(!text||!this.o||this.o.status==='deleted')return false;
-    const st=this.runners[to],m={id:uid(),t:Date.now(),from:this.o.oid,name:this.o.oname,role:'o',to,toName:to==='all'?'tous':to==='org'?'organisateurs':st?st.name:'',text};
-    if(q)m.k=q.k;
+    const st=this.runners[to],m={id:uid(),t:Date.now(),from:this.o.oid,name:this.o.oname,role:'o',to,toName:to==='all'?'tous':to==='org'?'organisateurs':st?st.name:'',text,ok:false};
+    if(q)m.k=q.k;if(m.k==='ack'&&st&&st.sos&&st.si)m.re=st.si;
     this.myMsgs.push(m);if(this.myMsgs.length>40)this.myMsgs.shift();this.omsgs.set(m.id,m);
-    this.publishMsgs();this.saveSoon();this.renderChat();if(current==='org')this.render();return true;
+    this.publishMsgs();this.saveSoon();this.renderChat();if(current==='org')this.render();return m;
   },
-  publishMsgs(){if(!this.m||!this.key)return;seal(this.key,{v:1,type:'mo',oid:this.o.oid,list:this.myMsgs.slice(-40)}).then(b=>{if(this.m)this.m.publish(this.base+'/mo/'+this.o.oid,b,true)})},
+  report(m,ok,late){watchSend(m,()=>!!(this.m&&this.m.connected),()=>toast(ok||'✓ Message envoyé'),()=>toast(late||'⏳ Pas de réseau : le message partira dès que possible.',true));return m},
+  publishMsgs(){if(!this.m||!this.key)return;const l=this.myMsgs.slice(-40);
+    seal(this.key,{v:1,type:'mo',oid:this.o.oid,list:l.map(m=>{const y=Object.assign({},m);delete y.ok;return y})}).then(b=>{if(this.m)this.m.publish(this.base+'/mo/'+this.o.oid,b,true,()=>{let ch=false;l.forEach(m=>{if(m.ok===false){m.ok=true;ch=true}});if(ch)this.renderChat()})})},
   unread(){let n=0;const me=this.o&&this.o.oid;this.omsgs.forEach(m=>{if(m.from!==me&&(m.rt||0)>this.lastRead)n++});return n},
   badge(){const n=this.o?this.unread():0,b=$('#orgMsgBadge');if(b){b.textContent=n?String(n):'';b.hidden=!n}},
   openChat(to){
@@ -375,8 +405,8 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
     box.querySelector('#omList').addEventListener('click',e=>{const g=e.target.closest('[data-goto]');if(!g)return;const[a,b]=g.dataset.goto.split(',').map(Number);Sheet.hide();this.pin(a,b)});
     this.renderChat();if(del)return;
     const sel=box.querySelector('#omTo');sel.value=this.runners[this.chatTo]||this.chatTo==='org'?this.chatTo:'all';sel.onchange=()=>{this.chatTo=sel.value};
-    box.querySelector('.chatquick').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(!b)return;const q=QUICK_O[+b.dataset.q];if(this.sendMsg(sel.value,q.t,q)){vib(40);toast('Message envoyé')}});
-    box.querySelector('#omForm').addEventListener('submit',e=>{e.preventDefault();const i=box.querySelector('#omIn');if(this.sendMsg(sel.value,i.value))i.value=''});
+    box.querySelector('.chatquick').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(!b)return;const q=QUICK_O[+b.dataset.q];const m=this.sendMsg(sel.value,q.t,q);if(m){vib(40);this.report(m)}});
+    box.querySelector('#omForm').addEventListener('submit',e=>{e.preventDefault();const i=box.querySelector('#omIn');const m=this.sendMsg(sel.value,i.value);if(m){i.value='';this.report(m)}});
   },
   renderChat(){
     if(!this.chatBox)return;const l=this.chatBox.querySelector('#omList');if(!l)return;
@@ -385,7 +415,7 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
   },
   pin(lat,lon){if(this.pinM)this.pinM.remove();this.map.setView([lat,lon],Math.max(this.map.getZoom(),17));
     this.pinM=L.circleMarker([lat,lon],{radius:16,color:'#D00000',weight:4,fillOpacity:.15}).addTo(this.map);clearTimeout(this.pinT);this.pinT=setTimeout(()=>{if(this.pinM){this.pinM.remove();this.pinM=null}},60000)},
-  ackSos(pid){const st=this.runners[pid];if(!st)return;const q=QUICK_O[0];if(this.sendMsg(pid,q.t,q)){toast(`✔ ${st.name} est prévenu(e) que tu arrives`);this.render()}},
+  ackSos(pid){const st=this.runners[pid];if(!st)return;const q=QUICK_O[0];const m=this.sendMsg(pid,q.t,q);if(m){this.report(m,`✔ Réponse envoyée à ${st.name}`,`⏳ Pas de réseau : ${st.name} n'est pas encore prévenu(e).`);this.render()}},
   /* ---------- co-organisateurs ---------- */
   showOrgs(){
     const o=this.o,now=Date.now(),ago=t=>now-t<90000?'actif':now-t<3600000?`vu il y a ${Math.round((now-t)/60000)} min`:'vu à '+hm(t);
@@ -450,7 +480,7 @@ const Replay={on:false,T:0,t0:0,t1:0,playing:false,lay:null,data:[],hidden:new S
     let t0=Infinity,t1=0;data.forEach(d=>{t0=Math.min(t0,d.tr[0][2]);t1=Math.max(t1,d.tr[d.tr.length-1][2])});
     if(o.startAt&&o.startAt-30000>t0&&o.startAt<t1)t0=o.startAt-30000;
     Object.assign(this,{data,t0,t1,T:t0,on:true,playing:false});this.hidden=new Set();
-    if(!this.lay)this.lay=L.layerGroup().addTo(Org.map);Org.runLay.clearLayers();
+    if(!this.lay)this.lay=L.layerGroup().addTo(Org.map);Org.clearRun();
     $('#orgReplay').hidden=false;$('#orgLive').hidden=true;$('#orgbarLive').hidden=true;
     this.legend();this.draw();
     const b=L.latLngBounds([]);data.forEach(d=>d.tr.forEach(q=>b.extend([q[0],q[1]])));if(o.course)o.course.points.forEach(p=>b.extend([p.lat,p.lon]));

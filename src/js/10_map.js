@@ -7,6 +7,8 @@ const LAYERS={
   photo:{url:IGN('ORTHOIMAGERY.ORTHOPHOTOS')+'&FORMAT=image/jpeg',o:{maxNativeZoom:19,maxZoom:20,attribution:'© IGN Géoplateforme'}}
 };
 const allMaps=[];
+/* les marqueurs non cliquables ne sont pas proposés comme boutons au clavier ni au lecteur d'écran */
+L.Marker.addInitHook(function(){if(!this.options.interactive)this.options.keyboard=false});
 function makeMap(el,kind){const m=L.map(el,{zoomControl:true,attributionControl:true,maxZoom:20});m._kind=kind||'map';
   m.attributionControl.setPrefix(false);m.setView([43.9493,4.8055],15);setMapStyle(m);allMaps.push(m);return m}
 function setMapStyle(m){

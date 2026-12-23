@@ -12,6 +12,9 @@ Application de course d'orientation pour coureurs voyants, avec suivi en direct 
 - **Messages et SOS discrets** : un petit bouton 💬 pendant la course ou le suivi. Le coureur écrit aux organisateurs (messages rapides : tout va bien, perdu, retard, j'arrête, ma position) ou lance une alerte 🆘 avec sa position ; l'organisateur répond à tous ou à une personne, prend en charge l'alerte (« J'arrive ») et voit qui s'en occupe. Messages lus à voix haute et notification sur Android.
 - **Vitesses et distances** : l'organisateur voit pour chacun la distance parcourue, la vitesse actuelle et la vitesse moyenne ; la fiche du coureur, le replay et l'export CSV « par tronçon » donnent le temps, la distance et la vitesse entre chaque poste.
 - **Arrêts manuels signalés** : alerte à l'organisateur quand un coureur abandonne, termine son parcours lui-même ou arrête son suivi.
+- **Fiable sans réseau** : les messages, alertes 🆘, arrivées et abandons sont confirmés par le relais (✓) ou affichés en attente (⏳) puis renvoyés, même après la fermeture de l'appli. Après un abandon, la position, les messages et le SOS restent actifs jusqu'à « Je suis rentré(e) ».
+- **Organisateur écran éteint** (appli Android) : un service au premier plan garde le tableau de bord actif ; chaque message et chaque alerte sonne. Sur navigateur, l'écran est gardé allumé.
+- **Horloges** : l'heure de chaque téléphone est calée sur celle de l'organisateur, le départ groupé est juste même si un téléphone n'est pas à l'heure.
 - **Plusieurs organisateurs** : lien ou QR code organisateur (menu ⋯ › Organisateurs) ; chaque organisateur a le même tableau de bord (départ, messages, clôture), les changements sont partagés. Fond de carte modifiable sur la carte de suivi (🗂).
 - **Échange** des parcours en GPX (compatible O'Guide).
 - **Impression** : carte du parcours en A4 (PDF ou image PNG) avec surimpression CO, fond au choix, échelle, nord et description des postes ; symboles grands pour malvoyants.
@@ -28,7 +31,7 @@ Le suivi en direct passe par un relais MQTT public (HiveMQ, à défaut EMQX). To
 ## Développement
 
 - Sources : `src/js/*.js` (modules concaténés), `src/style.css`, `src/body.html`. `python3 build.py` produit `docs/` (version web, GitHub Pages) et `www/` (contenu de l'appli).
-- Android : projet Capacitor dans `android/`. Chaque push sur `main` compile l'APK (GitHub Actions) et le publie dans **Releases**.
+- Android : projet Capacitor dans `android/`. Chaque push sur `main` compile l'APK (GitHub Actions) et le publie dans **Releases** ; un push sur une branche `essai/…` compile sans publier.
 - La clé `android/app/shadowco-sideload.jks` est volontairement publique : elle sert seulement à ce que chaque nouvelle version s'installe par-dessus la précédente.
 
 <sub>Greg Meyer, STAPS Avignon</sub>

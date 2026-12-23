@@ -28,8 +28,8 @@ function applySimUI(){$('#simBanner').hidden=!settings.sim;document.body.classLi
 
 /* Feuille plein écran réutilisable (réglages pendant la course, classement, QR code) */
 const Sheet={open:false,onClose:null,
-  show(title,node,onClose){if(this.open)this.hide();$('#sheetTitle').textContent=title;const b=$('#sheetBody');b.innerHTML='';b.appendChild(node);this.onClose=onClose||null;$('#sheet').hidden=false;this.open=true;setTimeout(()=>$('#sheetTitle').focus(),50)},
-  hide(){if(!this.open)return;$('#sheet').hidden=true;this.open=false;const f=this.onClose;this.onClose=null;if(f)f()}
+  show(title,node,onClose){if(this.open)this.hide();$('#sheetTitle').textContent=title;const b=$('#sheetBody');b.innerHTML='';b.appendChild(node);this.onClose=onClose||null;$('#sheet').hidden=false;this.open=true;Focus.open($('#sheet'));setTimeout(()=>$('#sheetTitle').focus(),50)},
+  hide(){if(!this.open)return;$('#sheet').hidden=true;this.open=false;Focus.close($('#sheet'));const f=this.onClose;this.onClose=null;if(f)f()}
 };
 $$('.sheetClose').forEach(b=>b.onclick=()=>Sheet.hide());
 
@@ -105,7 +105,7 @@ function bindSettings(){
 }
 function onSetting(k){
   if(k==='layer'||k==='contrast')allMaps.forEach(setMapStyle);
-  if(k==='sim'){applySimUI();GPS.stop();toast(settings.sim?'Mode simulation activé':'Mode simulation désactivé : retour au vrai GPS');if(current==='run'||current==='create')GPS.start();if(current==='run')simPad($('#runSimPad'),Run.simExtra())}
+  if(k==='sim'){applySimUI();GPS.stop(true);toast(settings.sim?'Mode simulation activé':'Mode simulation désactivé : retour au vrai GPS');if(current==='run'||current==='create')GPS.start();if(current==='run')simPad($('#runSimPad'),Run.simExtra())}
   if(current==='run'&&!Run.ended){if(k==='showMe'||k==='showTrack'||k==='aide')Run.redraw();if(k==='voiceMode'&&settings.voiceMode!=='app')Voice.stop()}
 }
 if($('#compassBtn'))$('#compassBtn').onclick=async()=>{const ok=await Compass.enable();if(!ok)toast('Boussole refusée ou indisponible sur cet appareil',true);setTimeout(()=>Settings.compassUI(),800)};

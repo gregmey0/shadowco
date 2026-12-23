@@ -973,6 +973,21 @@ ul.chat .sys{text-align:center;color:var(--warn);font-size:.85rem}
 .htabs button{min-height:58px;font-size:1rem;border-width:2px;flex-direction:column;gap:0}
 .htabs button[aria-pressed=true]{background:var(--acc);color:#000;border-color:var(--acc)}
 .brand h1:focus{outline:none}
+
+/* fiabilité (1.6) : suivi du retour, rappels, envois en attente */
+.runner *,.rmk *{pointer-events:none}
+#retBar{position:fixed;left:0;right:0;bottom:0;z-index:1500;background:#06262c;border-top:3px solid #00B4D8;padding:.55rem .7rem calc(.6rem + var(--sab));display:flex;flex-direction:column;gap:.45rem}
+#retBar[hidden]{display:none}
+#retBar p{margin:0}#retBar small{color:#bfe9f2}
+.retbtns{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.retbtns button{min-height:56px;font-size:1rem;border-width:2px;padding:.3rem .5rem}
+#retBar .sosbar{margin:0}
+body.ret-on .screen{padding-bottom:170px}
+body.ret-on #toast{bottom:calc(170px + var(--sab))}body.ret-on #toast:not(.show){transform:translateX(-50%) translateY(calc(150% + 170px))}
+#retNet{display:block}
+.bgbar{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;justify-content:space-between;margin:.3rem .5rem;padding:.45rem .6rem;border:2px solid #555;border-radius:12px;font-size:.9rem;background:#141414}
+.bgbar[hidden]{display:none}
+.msg .wait{color:var(--warn);font-weight:700}
 </style>
 </head>
 <body>
@@ -1137,7 +1152,7 @@ ul.chat .sys{text-align:center;color:var(--warn);font-size:.85rem}
   </div>
   <div class="simpad" id="runSimPad"></div>
   <div class="run-bar">
-    <button class="hold" id="runValidate">✔ Valider<small>appui long</small></button>
+    <button class="hold" id="runValidate" aria-label="Valider le poste">✔ Valider<small>appui long</small></button>
     <button class="hold" id="runFinish">🏁 Terminer<small>appui long</small></button>
     <button class="hold danger" id="runQuit">✖ Abandon<small>appui long</small></button>
   </div>
@@ -1215,6 +1230,7 @@ ul.chat .sys{text-align:center;color:var(--warn);font-size:.85rem}
     <button type="button" id="orgMore" aria-label="Plus d'options">⋯</button>
   </div>
   <div id="orgSos" class="sosbar" role="alert" hidden></div>
+  <div id="orgBg" class="bgbar" hidden></div>
   <div class="orgmapwrap"><div id="orgMap" class="map"></div><div class="mapbtns"><button type="button" id="orgLayer" aria-label="Fond de carte">🗂</button><button type="button" id="orgFit" aria-label="Voir tout le monde">🗺</button></div></div>
   <div id="orgReplay" class="replay" hidden>
     <div class="rp-ctl"><button type="button" class="primary" id="rpPlay" aria-label="Lecture / pause">▶</button><input type="range" id="rpSlider" min="0" max="1000" value="0" aria-label="Moment de la course"><select id="rpSpeed" aria-label="Vitesse"><option value="10">×10</option><option value="30" selected>×30</option><option value="60">×60</option><option value="120">×120</option></select></div>
@@ -1272,7 +1288,12 @@ ul.chat .sys{text-align:center;color:var(--warn);font-size:.85rem}
     </ul>
     <h2>Bon à savoir</h2>
     <ul>
-      <li>Le suivi passe par internet (4G). Sans réseau, la course continue et les données partent dès le retour de la connexion.</li>
+      <li>Le suivi passe par internet (4G). Sans réseau, la course continue et les données partent dès le retour de la connexion, même une arrivée ou un abandon (rouvre l'appli si tu l'avais fermée).</li>
+      <li><b>🆘 et messages</b> : ✓ veut dire que le relais les a reçus, ⏳ qu'ils attendent le réseau. Une alerte ⏳ n'est pas partie : en cas d'urgence, appelle le 112.</li>
+      <li><b>📍 Après un abandon</b> ou un arrêt en cours de route, l'organisateur continue de voir ta position et tu peux lui écrire, jusqu'à ce que tu touches « Je suis rentré(e) ».</li>
+      <li class="native-only">Organisateur : tant que le tableau de bord est ouvert, l'appli reste active écran éteint (notification permanente) et sonne pour chaque message et chaque alerte 🆘. Accepte la demande « rester active » d'Android, et ne balaie pas l'appli de la liste des applis récentes.</li>
+      <li class="web-only">Organisateur sur navigateur : garde la page du tableau de bord affichée, l'écran reste allumé. Page masquée ou téléphone verrouillé, les alertes n'arrivent pas.</li>
+      <li>Avec un lecteur d'écran ou un clavier, les boutons « appui long » s'activent d'un simple clic, suivi d'une confirmation.</li>
       <li class="web-only">Sur navigateur (iPhone notamment), garde l'écran allumé pendant la course pour que la position continue d'être envoyée.</li>
       <li class="native-only">Sur l'appli Android, le suivi continue téléphone verrouillé (notification « Shadow CO – GPS actif »).</li>
       <li>Relais : les données passent par un service public gratuit, chiffrées avec le code de la course. Pense à « Effacer la course du relais » à la fin (menu ⋯).</li>
@@ -1292,6 +1313,11 @@ ul.chat .sys{text-align:center;color:var(--warn);font-size:.85rem}
 <div id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
   <header class="bar"><h1 id="sheetTitle" tabindex="-1"></h1><button type="button" class="primary sheetClose">✔ Fermer</button></header>
   <main id="sheetBody"></main>
+</div>
+<div id="retBar" role="region" aria-label="Suivi de ton retour" hidden>
+  <p>📍 <b>L'organisateur suit ton retour</b> <small id="retNet"></small></p>
+  <div id="retSos" class="sosbar" role="status" hidden></div>
+  <div class="retbtns"><button type="button" class="pmsgBtn">💬 Messages / 🆘<span class="pmsgBadge badge" hidden></span></button><button type="button" class="primary" id="retOk">✔ Je suis rentré(e)</button></div>
 </div>
 <div id="toast" role="status"></div>
 <div id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
@@ -3615,10 +3641,10 @@ var qrcode = function() {
 </script>
 <script>'use strict';
 (function(){
-const VERSION='1.5.0';
+const VERSION='1.6.0';
 const CAP=window.capacitorExports||null;
 const NATIVE=!!(window.Capacitor&&typeof window.Capacitor.isNativePlatform==='function'&&window.Capacitor.isNativePlatform());
-const P=NATIVE&&CAP?{geo:CAP.registerPlugin('BackgroundGeolocation'),tts:CAP.registerPlugin('TextToSpeech'),fs:CAP.registerPlugin('Filesystem'),share:CAP.registerPlugin('Share'),awake:CAP.registerPlugin('KeepAwake'),notif:CAP.registerPlugin('LocalNotifications'),app:CAP.registerPlugin('App')}:{};
+const P=NATIVE&&CAP?{geo:CAP.registerPlugin('BackgroundGeolocation'),tts:CAP.registerPlugin('TextToSpeech'),fs:CAP.registerPlugin('Filesystem'),share:CAP.registerPlugin('Share'),awake:CAP.registerPlugin('KeepAwake'),notif:CAP.registerPlugin('LocalNotifications'),app:CAP.registerPlugin('App'),keep:CAP.registerPlugin('KeepAlive')}:{};
 const ANDROID=/Android/i.test(navigator.userAgent);
 const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const STANDALONE=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
@@ -3662,6 +3688,14 @@ function shortLabel(pts,i){const p=pts[i];if(p.type==='start')return'D';if(p.typ
 function slug(s){return(String(s||'parcours').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w-]+/g,'_').replace(/_+/g,'_').replace(/^_|_$/g,'').slice(0,60))||'parcours'}
 
 /* ---------------- Interface : toast, modale ---------------- */
+/* fenêtre ouverte : le reste de l'écran est inerte (clavier et lecteur d'écran) ; à la fermeture, le focus revient où il était */
+const Focus={stack:[],
+  open(el){if(this.stack.some(s=>s.el===el))return;const prev=document.activeElement,off=[...document.body.children].filter(x=>x!==el&&!x.inert&&!['toast','live','modal'].includes(x.id)&&!/^(SCRIPT|STYLE)$/.test(x.tagName));
+    off.forEach(x=>{x.inert=true});this.stack.push({el,prev,off})},
+  close(el){const i=this.stack.findIndex(s=>s.el===el);if(i<0)return;const s=this.stack.splice(i,1)[0];
+    s.off.forEach(x=>{if(!this.stack.some(o=>o.off.includes(x)))x.inert=false});if(s.prev&&s.prev!==document.body&&s.prev.isConnected&&s.prev.offsetParent)try{s.prev.focus({preventScroll:true})}catch(e){}}
+};
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const m=$('#modal');if(m.classList.contains('show')){if(m._esc)m._esc.click();return}if(Sheet.open)Sheet.hide()});
 let toastT;
 function toast(msg,warn){const t=$('#toast');t.textContent=msg;t.className='show'+(warn?' warn':'');clearTimeout(toastT);toastT=setTimeout(()=>t.className='',warn?5000:3200)}
 function modal({title,body='',buttons=[{label:'OK',value:true,primary:true}],input=null}){
@@ -3671,8 +3705,8 @@ function modal({title,body='',buttons=[{label:'OK',value:true,primary:true}],inp
     if(input){inp.hidden=false;inp.value=input.value||'';inp.placeholder=input.placeholder||''}else inp.hidden=true;
     const bx=$('#modalBtns');bx.innerHTML='';
     buttons.forEach(b=>{const el=document.createElement('button');el.type='button';el.textContent=b.label;if(b.primary)el.className='primary';if(b.danger)el.className='danger';
-      el.onclick=()=>{m.classList.remove('show');res(input?{value:b.value,text:inp.value.trim()}:b.value)};bx.appendChild(el)});
-    m.classList.add('show');
+      el.onclick=()=>{m.classList.remove('show');m._esc=null;Focus.close(m);res(input?{value:b.value,text:inp.value.trim()}:b.value)};bx.appendChild(el);if(b.value===false||b.value==='c'||buttons.length===1)m._esc=el});
+    Focus.open(m);m.classList.add('show');
     setTimeout(()=>{if(input)inp.focus();else $('#modalTitle').focus()},60);
   });
 }
@@ -3703,9 +3737,9 @@ const Voice={v:null,log:[],
   pick(){try{const vs=speechSynthesis.getVoices().filter(v=>/^fr/i.test(v.lang));this.v=vs.find(v=>/fr[-_]FR/i.test(v.lang)&&v.localService)||vs.find(v=>/fr[-_]FR/i.test(v.lang))||vs[0]||null}catch(e){}},
   init(){if('speechSynthesis' in window){this.pick();try{speechSynthesis.addEventListener('voiceschanged',()=>this.pick())}catch(e){}}},
   unlock(){if(NATIVE)return;try{if('speechSynthesis' in window){const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}}catch(e){}},
-  _n:0,_speaking:false,
+  _n:0,_speaking:false,seq:0,
   say(text){
-    this.log.push(text);if(this.log.length>200)this.log.shift();window.__spoken=this.log;
+    this.seq++;    this.log.push(text);if(this.log.length>200)this.log.shift();window.__spoken=this.log;
     if(settings.voiceMode==='sr'){const l=$('#live');l.textContent='';setTimeout(()=>l.textContent=text,40)}
     if(settings.voiceMode!=='app')return;
     if(NATIVE){const id=++this._n;this._speaking=true;
@@ -3753,11 +3787,12 @@ const GPS={id:null,last:null,lastErrT:0,subs:new Set(),simPos:null,simTimer:null
     }catch(e){toast('GPS indisponible : '+((e&&e.message)||e),true)}
     finally{this.starting=false}
   },
-  stop(){
+  stop(force){
+    if(!force&&Retour.on)return; /* le suivi du retour a encore besoin du GPS */
     this.active=false;
     if(this.nid!==null){P.geo.removeWatcher({id:this.nid}).catch(()=>{});this.nid=null}
     if(this.id!==null){try{navigator.geolocation.clearWatch(this.id)}catch(e){}this.id=null}clearInterval(this.simTimer);this.simTimer=null},
-  restart(){this.stop();this.start()},
+  restart(){this.stop(true);this.start()},
   _startSim(){if(this.simTimer)return;if(!this.simPos)this.simPos=this.last?{lat:this.last.lat,lon:this.last.lon}:{lat:43.9493,lon:4.8055};this.simTimer=setInterval(()=>this._emitSim(),1000);this._emitSim()},
   _emitSim(){const moving=Date.now()-this.simMoveT<4000;this._emit({lat:this.simPos.lat,lon:this.simPos.lon,acc:3,heading:moving?this.simHead:null,speed:moving?1.2:0,t:Date.now(),sim:true})},
   simSet(lat,lon){if(this.simPos)this.simHead=bearing(this.simPos,{lat,lon});this.simMoveT=Date.now();this.simPos={lat,lon};if(this.simTimer)this._emitSim()},
@@ -3850,6 +3885,8 @@ const LAYERS={
   photo:{url:IGN('ORTHOIMAGERY.ORTHOPHOTOS')+'&FORMAT=image/jpeg',o:{maxNativeZoom:19,maxZoom:20,attribution:'© IGN Géoplateforme'}}
 };
 const allMaps=[];
+/* les marqueurs non cliquables ne sont pas proposés comme boutons au clavier ni au lecteur d'écran */
+L.Marker.addInitHook(function(){if(!this.options.interactive)this.options.keyboard=false});
 function makeMap(el,kind){const m=L.map(el,{zoomControl:true,attributionControl:true,maxZoom:20});m._kind=kind||'map';
   m.attributionControl.setPrefix(false);m.setView([43.9493,4.8055],15);setMapStyle(m);allMaps.push(m);return m}
 function setMapStyle(m){
@@ -3990,8 +4027,8 @@ function applySimUI(){$('#simBanner').hidden=!settings.sim;document.body.classLi
 
 /* Feuille plein écran réutilisable (réglages pendant la course, classement, QR code) */
 const Sheet={open:false,onClose:null,
-  show(title,node,onClose){if(this.open)this.hide();$('#sheetTitle').textContent=title;const b=$('#sheetBody');b.innerHTML='';b.appendChild(node);this.onClose=onClose||null;$('#sheet').hidden=false;this.open=true;setTimeout(()=>$('#sheetTitle').focus(),50)},
-  hide(){if(!this.open)return;$('#sheet').hidden=true;this.open=false;const f=this.onClose;this.onClose=null;if(f)f()}
+  show(title,node,onClose){if(this.open)this.hide();$('#sheetTitle').textContent=title;const b=$('#sheetBody');b.innerHTML='';b.appendChild(node);this.onClose=onClose||null;$('#sheet').hidden=false;this.open=true;Focus.open($('#sheet'));setTimeout(()=>$('#sheetTitle').focus(),50)},
+  hide(){if(!this.open)return;$('#sheet').hidden=true;this.open=false;Focus.close($('#sheet'));const f=this.onClose;this.onClose=null;if(f)f()}
 };
 $$('.sheetClose').forEach(b=>b.onclick=()=>Sheet.hide());
 
@@ -4067,7 +4104,7 @@ function bindSettings(){
 }
 function onSetting(k){
   if(k==='layer'||k==='contrast')allMaps.forEach(setMapStyle);
-  if(k==='sim'){applySimUI();GPS.stop();toast(settings.sim?'Mode simulation activé':'Mode simulation désactivé : retour au vrai GPS');if(current==='run'||current==='create')GPS.start();if(current==='run')simPad($('#runSimPad'),Run.simExtra())}
+  if(k==='sim'){applySimUI();GPS.stop(true);toast(settings.sim?'Mode simulation activé':'Mode simulation désactivé : retour au vrai GPS');if(current==='run'||current==='create')GPS.start();if(current==='run')simPad($('#runSimPad'),Run.simExtra())}
   if(current==='run'&&!Run.ended){if(k==='showMe'||k==='showTrack'||k==='aide')Run.redraw();if(k==='voiceMode'&&settings.voiceMode!=='app')Voice.stop()}
 }
 if($('#compassBtn'))$('#compassBtn').onclick=async()=>{const ok=await Compass.enable();if(!ok)toast('Boussole refusée ou indisponible sur cet appareil',true);setTimeout(()=>Settings.compassUI(),800)};
@@ -4496,14 +4533,22 @@ const PrintMap={
 };
 
 /* ---------------- Course (coureur) ---------------- */
-function holdButton(el,ms,fn){
-  let t=null,start=0,raf=0;
+/* appui long ; un simple clic de lecteur d'écran ou du clavier est accepté aussi (alt : version avec confirmation) */
+function virtualClick(e){
+  if(e.mozInputSource===0&&e.isTrusted)return true;
+  if(/Android/i.test(navigator.userAgent)&&e.pointerType)return e.buttons===1;
+  return e.detail===0;
+}
+function holdButton(el,ms,fn,alt){
+  let t=null,start=0,raf=0,fired=false;
   const reset=()=>{clearTimeout(t);t=null;cancelAnimationFrame(raf);el.style.setProperty('--p','0%')};
   const prog=()=>{el.style.setProperty('--p',Math.min(100,(Date.now()-start)/ms*100)+'%');if(t)raf=requestAnimationFrame(prog)};
-  el.addEventListener('pointerdown',e=>{if(e.button>0)return;start=Date.now();clearTimeout(t);t=setTimeout(()=>{reset();vib(60);fn()},ms);prog()});
+  el.addEventListener('pointerdown',e=>{if(e.button>0)return;fired=false;start=Date.now();clearTimeout(t);t=setTimeout(()=>{reset();fired=true;vib(60);fn()},ms);prog()});
   ['pointerup','pointerleave','pointercancel'].forEach(ev=>el.addEventListener(ev,()=>{if(t)reset()}));
   el.addEventListener('contextmenu',e=>e.preventDefault());
-  el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fn()}});
+  el.addEventListener('click',e=>{if(fired){fired=false;return}
+    if(virtualClick(e)||settings.voiceMode==='sr'||Date.now()-start>1500)(alt||fn)();else toast('Maintiens le bouton appuyé')});
+  if(el.tagName!=='BUTTON')el.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();(alt||fn)()}});
 }
 const Run={map:null,lay:null,meLay:null,ended:true,
   async startSolo(c){
@@ -4532,6 +4577,7 @@ const Run={map:null,lay:null,meLay:null,ended:true,
     if(link&&link.race)this.onRace(link.race);
   },
   begin(a){
+    if(Retour.on)Retour.end('new');
     const c=a.course,st=a.resume||{};
     clearInterval(this.tickI);clearInterval(this.beepI);if(this.unsub)this.unsub();
     Object.assign(this,{kind:a.kind,c,pts:c.points,mode:c.mode||'ordered',timeLimit:(c.timeLimit||45)*60000,penalty:c.penalty==null?10:c.penalty,
@@ -4541,7 +4587,7 @@ const Run={map:null,lay:null,meLay:null,ended:true,
       ended:false,hidNoted:st.status==='running',inside:{},warned:{},nextBeep:0,lastPub:0,lastSave:0,warnedLimit:false,warned5:false,
       dist:st.dist||0,dlast:null,sm:new SpeedMeter(),endBy:null});
     {const lt=this.status==='running'&&this.track[this.track.length-1];if(lt)this.dlast={lat:lt[0],lon:lt[1],t:lt[2]}}
-    if(this.link)this.link.onRace=r=>this.onRace(r);
+    if(this.link){this.link.onRace=r=>this.onRace(r);this.link.onClock=()=>this.onClock();if(st.off)this.link.off=st.off}
     if(this.kind==='race'&&this.link)PMsg.start({link:this.link,pid:this.pid,name:this.name||'Coureur',saved:st.msg,onChange:()=>{this.save();this.publish(true)}});else PMsg.stop();
     if(this.status==='waiting'&&this.opts.startType==='individual'&&!this.startPt()&&a.kind==='solo')this.go();
     show('run');
@@ -4577,6 +4623,11 @@ const Run={map:null,lay:null,meLay:null,ended:true,
     const late=this.mode==='score'?Math.max(0,this.elapsed()-this.timeLimit):0,pen=late>0?Math.ceil(late/60000)*this.penalty:0;return{pts,pen,net:pts-pen}},
   missing(){return this.ctrls().filter(p=>!this.isVisited(p.id)).length},
   go(){if(this.status!=='waiting')return;this.startAt=Date.now();this.status='running';this.say('Départ ! Chrono lancé.');Snd.fanfare();vib([200,100,200]);this.afterChange()},
+  /* horloge comparée à celle de l'organisateur : le départ groupé et les temps déjà pris sont recalés */
+  onClock(){
+    const r=this.link&&this.link.race;if(this.ended||this.opts.startType!=='mass'||!this.startAt||!r||!r.startAt||Math.abs(r.startAt-this.startAt)<300)return;
+    this.startAt=r.startAt;let prev=0;this.visited.forEach(v=>{if(v.type==='start')return;v.el=Math.max(0,v.t-this.startAt);v.leg=v.el-prev;prev=v.el});this.save();this.publish(true);this.render();
+  },
   onRace(r){
     if(this.ended||!r)return;
     if(r.status==='started'&&this.opts.startType==='mass'&&this.status==='waiting'){
@@ -4627,6 +4678,12 @@ const Run={map:null,lay:null,meLay:null,ended:true,
     if(t.d>60){toast(`Aucun poste à valider à moins de 60 m (le plus proche est à ${fmtDist(t.d)}).`,true);return}
     this.validate(t.p,'manual');
   },
+  /* même action par simple clic (lecteur d'écran, clavier) : confirmation à la place de l'appui long */
+  async askValidate(){
+    const t=this.nearestTarget();if((this.status==='waiting'&&!this.startPt())||!t||t.d>60){this.manualValidate();return}
+    const n=t.p.type==='start'?'le départ':t.p.type==='finish'?'l\'arrivée':'le poste '+shortLabel(this.pts,this.pts.indexOf(t.p));
+    if(await modal({title:`Valider ${n} ?`,body:`<p>Tu en es à ${fmtDist(t.d)}.</p>`,buttons:[{label:'✔ Valider',value:true,primary:true},{label:'Annuler',value:false}]}))this.manualValidate();
+  },
   async askFinish(){
     if(this.ended)return;
     const miss=this.missing();
@@ -4636,7 +4693,7 @@ const Run={map:null,lay:null,meLay:null,ended:true,
   },
   async askQuit(){
     if(this.ended){show('home');return}
-    const v=await modal({title:'Quitter la course ?',body:'<p>Tu peux abandonner, ou continuer à courir.</p>',buttons:[{label:'Continuer la course',value:false,primary:true},{label:'✖ Abandonner',value:true,danger:true}]});
+    const v=await modal({title:'Quitter la course ?',body:'<p>Tu peux abandonner, ou continuer à courir.</p>'+(this.race&&this.startAt?'<p class="hint">Si tu abandonnes, l\'organisateur continue de te suivre jusqu\'à ton retour.</p>':''),buttons:[{label:'Continuer la course',value:false,primary:true},{label:'✖ Abandonner',value:true,danger:true}]});
     if(v&&!this.ended)this.finish('abandoned','runner');
   },
   finish(status,by){
@@ -4646,14 +4703,19 @@ const Run={map:null,lay:null,meLay:null,ended:true,
     const si=this.scoreInfo(),tot=this.elapsed();
     if(status==='finished'){Snd.fanfare();vib([300,100,300,100,600]);
       this.say(this.mode==='score'?`Arrivée ! ${si.net} points en ${spokenTime(tot)}.`:`Arrivée ! ${spokenTime(tot)}.`+(this.mode==='free'&&this.missing()?` ${this.missing()} postes manquants.`:''))}
-    else this.say(status==='abandoned'?'Course abandonnée.':'Course close par l\'organisateur.');
+    const ret=!!(by==='runner'&&this.link&&this.startAt);
+    if(status==='abandoned')this.say('Course abandonnée.'+(ret?' L\'organisateur suit ton retour et tu peux toujours lui écrire. Une fois arrivé, touche « Je suis rentré ».':''));
+    else if(status!=='finished')this.say('Course close par l\'organisateur.');
     const r={id:this.id,courseId:this.c.id,courseName:this.c.name,name:this.name,date:this.date,kind:this.kind,mode:this.mode,status,total:tot,
       visited:this.visited,score:si.pts,pen:si.pen,net:si.net,missing:this.missing(),dist:Math.round(this.dist),endBy:this.endBy||undefined,nCtrls:this.ctrls().length,timeLimit:this.timeLimit,track:this.track.slice(-4000),raceCode:this.race&&this.race.code,
       points:this.kind==='race'?this.c.points.map(p=>({id:p.id,lat:p.lat,lon:p.lon})):undefined};
     results.push(r);saveResults();
-    this.publish(true);store.del(K.active);PMsg.stop();
-    setTimeout(()=>{if(this.link&&this.link.ownedByRun){this.link.close();this.link=null}},4000);
-    GPS.stop();Wake.off();
+    this.publish(true);store.del(K.active);
+    const link=this.link,code=this.race&&this.race.code,sname=this.c.name;this.link=null;
+    if(link&&ret)Retour.start({link,code,pid:this.pid,name:this.name||'Coureur',sname,st:this.state(),track:this.track});
+    else{
+      if(link){link.onRace=null;Outbox.hold(link,{code,pid:this.pid,name:this.name||'Coureur',sname,st:this.state(),trk:encTrack(this.track.slice(-3000)),my:PMsg.my.slice(-30),off:link.off})}
+      PMsg.stop();GPS.stop();Wake.off()}
     setTimeout(()=>Results.show(r),status==='finished'?1800:300);
   },
   tick(){
@@ -4727,26 +4789,28 @@ const Run={map:null,lay:null,meLay:null,ended:true,
     $('#runInfo').textContent=s;
   },
   publish(force){
-    if(!this.link)return;const now=Date.now();if(!force&&now-this.lastPub<5000)return;this.lastPub=now;
+    if(!this.link)return;const now=Date.now();if(!force&&now-this.lastPub<5000)return;this.lastPub=now;this.link.publishState(this.state());
+    if(force||now-(this.lastTrk||0)>60000){this.lastTrk=now;const e=encTrack(this.track.slice(-3000));if(e)this.link.publishTrack(this.pid,this.name||'Coureur',e)}
+  },
+  state(){
     const f=GPS.last,si=this.scoreInfo();
-    this.link.publishState({pid:this.pid,name:this.name||'Coureur',status:this.status,startAt:this.startAt,finishAt:this.finishAt,
+    return{pid:this.pid,name:this.name||'Coureur',status:this.status,startAt:this.startAt,finishAt:this.finishAt,
       visited:this.visited.map(v=>({id:v.id,el:v.el,leg:v.leg,m:v.m,d:v.d})),score:si.pts,pen:si.pen,net:si.net,
       dist:this.startAt?Math.round(this.dist):0,spd:this.status==='running'?this.sm.value():undefined,sos:PMsg.on&&PMsg.sosActive()||undefined,endBy:this.endBy||undefined,
       pos:f&&!f.sim?{lat:+f.lat.toFixed(6),lon:+f.lon.toFixed(6),acc:Math.round(f.acc),t:f.t}:f?{lat:+f.lat.toFixed(6),lon:+f.lon.toFixed(6),acc:3,t:f.t,sim:1}:null,
-      bat:Battery.level,app:NATIVE?'android':'web',upd:now});
-    if(force||now-(this.lastTrk||0)>60000){this.lastTrk=now;const e=encTrack(this.track.slice(-3000));if(e)this.link.publishTrack(this.pid,this.name||'Coureur',e)}
+      bat:Battery.level,app:NATIVE?'android':'web',upd:Date.now()};
   },
   saveSoon(){if(Date.now()-this.lastSave>20000)this.save()},
   save(){if(this.ended)return;this.lastSave=Date.now();
     store.set(K.active,{id:this.id,kind:this.kind,course:this.c,courseName:this.c.name,courseId:this.c.id,opts:this.opts,race:this.race,name:this.name,pid:this.pid,
-      startAt:this.startAt,finishAt:this.finishAt,status:this.status,visited:this.visited,track:this.track.slice(-1500),date:this.date,dist:this.dist,msg:PMsg.on?PMsg.snapshot():undefined})},
+      startAt:this.startAt,finishAt:this.finishAt,status:this.status,visited:this.visited,track:this.track.slice(-1500),date:this.date,dist:this.dist,off:this.link?this.link.off:undefined,msg:PMsg.on?PMsg.snapshot():undefined})},
   onResumeVisible(){if(!this.ended){this.publish(true);this.render()}}
 };
 const Battery={level:null,
   async init(){try{if(navigator.getBattery){const b=await navigator.getBattery();const u=()=>{this.level=Math.round(b.level*100)};u();b.addEventListener('levelchange',u)}}catch(e){}}
 };
 Battery.init();
-holdButton($('#runValidate'),1000,()=>Run.manualValidate());
+holdButton($('#runValidate'),1000,()=>Run.manualValidate(),()=>Run.askValidate());
 holdButton($('#runFinish'),1000,()=>Run.askFinish());
 holdButton($('#runQuit'),1000,()=>Run.askQuit());
 $('#runGo').onclick=()=>Run.go();
@@ -4812,48 +4876,69 @@ async function seal(key,obj){const iv=crypto.getRandomValues(new Uint8Array(12))
   const o=new Uint8Array(12+ct.length);o.set(iv);o.set(ct,12);return o}
 async function unseal(key,b){const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},key,b.slice(12));return JSON.parse(new TextDecoder().decode(pt))}
 
-/* Client MQTT 3.1.1 minimal (QoS 0, messages retenus), reconnexion automatique */
+/* Client MQTT 3.1.1 minimal, messages retenus.
+   Chaque envoi est confirmé par le relais (QoS 1) : sans confirmation il est renvoyé, même après une coupure.
+   Une connexion muette (zone blanche) est abandonnée en une dizaine de secondes puis rétablie. */
 class Mqtt{
-  constructor(url){this.url=url;this.subs=new Set();this.handlers=[];this.pending=new Map();this.connected=false;this.closed=false;this.pid=1;this.retry=0;this.onstate=null;this.lastRx=0;this.lastPing=0}
+  constructor(url){this.url=url;this.subs=new Set();this.handlers=[];this.pending=new Map();this.connected=false;this.closed=false;this.nid=1;this.retry=0;this.onstate=null;
+    this.ws=null;this.lastRx=0;this.waitT=0;this.nextTry=0;Mqtt.all.add(this)}
   static str(s){const b=new TextEncoder().encode(s),o=new Uint8Array(2+b.length);o[0]=b.length>>8;o[1]=b.length&255;o.set(b,2);return o}
   static pkt(h,parts){const len=parts.reduce((a,p)=>a+p.length,0),lb=[];let x=len;do{let d=x%128;x=Math.floor(x/128);if(x>0)d|=128;lb.push(d)}while(x>0);
     const o=new Uint8Array(1+lb.length+len);o[0]=h;o.set(lb,1);let k=1+lb.length;for(const p of parts){o.set(p,k);k+=p.length}return o}
+  static id2(n){return new Uint8Array([n>>8,n&255])}
   connect(){
-    if(this.closed)return;let ws;
-    try{ws=new WebSocket(this.url,['mqtt'])}catch(e){this._later();return}
-    ws.binaryType='arraybuffer';this.ws=ws;this.buf=new Uint8Array(0);
-    ws.onopen=()=>{this._send(Mqtt.pkt(0x10,[Mqtt.str('MQTT'),new Uint8Array([4,2,0,40]),Mqtt.str('shco_'+Math.random().toString(36).slice(2,12))]))};
-    ws.onmessage=e=>this._feed(new Uint8Array(e.data));
-    ws.onclose=()=>{if(this.ws!==ws)return;const was=this.connected;this.connected=false;clearInterval(this.ka);if(was&&this.onstate)this.onstate(false);this._later()};
-    ws.onerror=()=>{try{ws.close()}catch(e){}};
+    if(this.closed||this.ws)return;clearTimeout(this.rt);
+    if(!this.ka)this.ka=setInterval(()=>this.check(),1500);
+    let ws;try{ws=new WebSocket(this.url,['mqtt'])}catch(e){this._later();return}
+    ws.binaryType='arraybuffer';this.ws=ws;this.buf=new Uint8Array(0);this.connT=Date.now();this.waitT=0;
+    ws.onopen=()=>{this._send(Mqtt.pkt(0x10,[Mqtt.str('MQTT'),new Uint8Array([4,2,0,90]),Mqtt.str('shco_'+Math.random().toString(36).slice(2,12))]))};
+    ws.onmessage=e=>{if(this.ws===ws)this._feed(new Uint8Array(e.data))};
+    ws.onclose=ws.onerror=()=>{if(this.ws===ws)this._drop()};
   }
-  _later(){if(this.closed)return;clearTimeout(this.rt);this.rt=setTimeout(()=>this.connect(),Math.min(15000,800*Math.pow(1.7,this.retry++)))}
+  _drop(){
+    const ws=this.ws,was=this.connected;this.ws=null;this.connected=false;this.waitT=0;this.pending.forEach(m=>{m.id=0});
+    if(ws){ws.onopen=ws.onmessage=ws.onclose=ws.onerror=null;try{ws.close()}catch(e){}}
+    if(was&&this.onstate)this.onstate(false);this._later();
+  }
+  _later(){if(this.closed)return;const d=Math.min(12000,800*Math.pow(1.7,this.retry++));this.nextTry=Date.now()+d;clearTimeout(this.rt);this.rt=setTimeout(()=>this.connect(),d)}
+  /* surveillance : toutes les 1,5 s, et par le service Android quand l'écran est éteint */
+  check(){
+    if(this.closed)return;const n=Date.now();
+    if(!this.ws){if(n>=this.nextTry)this.connect();return}
+    if(!this.connected){if(n-this.connT>12000)this._drop();return}
+    if(this.waitT){let out=0;this.pending.forEach(m=>{if(m.id)out+=m.payload.length});if(n-this.waitT>9000+out/2)this._drop();return}
+    if(n-this.lastRx>15000){this.waitT=n;this._send(new Uint8Array([0xC0,0]))}
+  }
   _send(b){try{if(this.ws&&this.ws.readyState===1){this.ws.send(b);return true}}catch(e){}return false}
   _feed(chunk){
     const nb=new Uint8Array(this.buf.length+chunk.length);nb.set(this.buf);nb.set(chunk,this.buf.length);this.buf=nb;
     for(;;){const b=this.buf;if(b.length<2)return;let i=1,mult=1,rem=0,c;
       do{if(i>=b.length)return;c=b[i++];rem+=(c&127)*mult;mult*=128}while(c&128&&i<5);
-      if(b.length<i+rem)return;this._handle(b[0],b.slice(i,i+rem));this.buf=b.slice(i+rem)}
+      if(b.length<i+rem)return;this._handle(b[0],b.slice(i,i+rem));if(!this.ws)return;this.buf=b.slice(i+rem)}
   }
   _handle(h,body){
-    this.lastRx=Date.now();const t=h>>4;
-    if(t===2){if(body[1]!==0){try{this.ws.close()}catch(e){}return}
-      this.connected=true;this.retry=0;this.lastPing=Date.now();this.subs.forEach(s=>this._sub(s));this._flush();
-      clearInterval(this.ka);this.ka=setInterval(()=>{const n=Date.now();
-        if(n-this.lastRx>65000){try{this.ws.close()}catch(e){}return}
-        if(n-this.lastPing>20000){this.lastPing=n;this._send(new Uint8Array([0xC0,0]))}},5000);
-      if(this.onstate)this.onstate(true);return}
+    const t=h>>4;this.lastRx=Date.now();
+    if(t===2){if(body[1]!==0){this._drop();return}
+      this.connected=true;this.retry=0;this.waitT=0;this.subs.forEach(s=>this._sub(s));this._flush();if(this.onstate)this.onstate(true);return}
+    if(t===4){const id=(body[0]<<8)|body[1];
+      for(const[k,m]of this.pending)if(m.id===id){this.pending.delete(k);m.cbs.forEach(f=>{try{f()}catch(e){console.error(e)}});break}}
+    this.waitT=[...this.pending.values()].some(m=>m.id)?Date.now():0;
     if(t===3){const q=(h>>1)&3,tl=(body[0]<<8)|body[1],topic=new TextDecoder().decode(body.slice(2,2+tl));let j=2+tl;if(q>0)j+=2;
       const pl=body.slice(j);this.handlers.forEach(fn=>{try{fn(topic,pl,!!(h&1))}catch(e){console.error(e)}})}
   }
+  _id(){this.nid=this.nid%65000+1;return this.nid}
   onMessage(fn){this.handlers.push(fn)}
   subscribe(t){this.subs.add(t);if(this.connected)this._sub(t)}
-  _sub(t){const id=(this.pid++%65535)||1;this._send(Mqtt.pkt(0x82,[new Uint8Array([id>>8,id&255]),Mqtt.str(t),new Uint8Array([0])]))}
-  publish(t,payload,retain){this.pending.set(t,{payload,retain});if(this.connected)this._flush()}
-  _flush(){for(const[t,m]of[...this.pending]){if(!this._send(Mqtt.pkt(0x30|(m.retain?1:0),[Mqtt.str(t),m.payload])))return;this.pending.delete(t)}}
+  _sub(t){this._send(Mqtt.pkt(0x82,[Mqtt.id2(this._id()),Mqtt.str(t),new Uint8Array([0])]))}
+  /* un seul envoi en attente par canal (le plus récent) ; cb est appelé quand le relais l'a bien reçu */
+  publish(t,payload,retain,cb){const p=this.pending.get(t),cbs=p?p.cbs:[];if(cb)cbs.push(cb);this.pending.set(t,{payload,retain,cbs,id:0});if(this.connected)this._flush()}
+  _flush(){for(const[t,m]of this.pending){if(m.id)continue;const id=this._id();if(!this._send(Mqtt.pkt(0x32|(m.retain?1:0),[Mqtt.str(t),Mqtt.id2(id),m.payload])))return;m.id=id;if(!this.waitT)this.waitT=Date.now()}}
   waitConnected(ms){return new Promise(res=>{if(this.connected)return res(true);const t0=Date.now(),i=setInterval(()=>{if(this.connected||Date.now()-t0>ms){clearInterval(i);res(this.connected)}},100)})}
-  close(){this.closed=true;clearTimeout(this.rt);clearInterval(this.ka);try{this._send(new Uint8Array([0xE0,0]));this.ws&&this.ws.close()}catch(e){}}
+  close(){this.closed=true;Mqtt.all.delete(this);clearTimeout(this.rt);clearInterval(this.ka);const ws=this.ws;this._send(new Uint8Array([0xE0,0]));this.connected=false;this.ws=null;if(ws){ws.onopen=ws.onmessage=ws.onclose=ws.onerror=null;try{ws.close()}catch(e){}}}
 }
+Mqtt.all=new Set();
+window.addEventListener('online',()=>Mqtt.all.forEach(m=>{m.retry=0;m.nextTry=0;if(!m.ws)m.connect()}));
+window.addEventListener('offline',()=>Mqtt.all.forEach(m=>{if(m.ws)m._drop()}));
 
 /* Trace compacte : différences entières (1e-5 degré ≈ 1 m, secondes) */
 function encTrack(tr){if(!tr||!tr.length)return null;const t0=tr[0][2];let a0=0,b0=0,c0=0;const d=[];
@@ -4863,24 +4948,42 @@ function trackDist(tr){let d=0;for(let i=1;i<tr.length;i++){const a=tr[i-1],b=tr
 function mergeTracks(a,b){const m=new Map();(a||[]).concat(b||[]).forEach(q=>m.set(q[2],q));return[...m.values()].sort((x,y)=>x[2]-y[2])}
 function decTrack(e){const o=[];if(!e||!e.d)return o;let a=0,b=0,c=0;for(let i=0;i+2<e.d.length;i+=3){a+=e.d[i];b+=e.d[i+1];c+=e.d[i+2];o.push([a/1e5,b/1e5,e.t0+c*1000])}return o}
 
-/* Lien coureur ↔ course */
+/* Lien coureur ↔ course.
+   off : avance de l'horloge de ce téléphone sur celle de l'organisateur (ms). Les heures sont converties à l'envoi et à la
+   réception : le départ groupé et les chronos sont justes même si un téléphone n'est pas à l'heure.
+   q/<n> demande d'heure d'un coureur, a/<n> réponse de l'organisateur (messages non retenus). */
 const RaceLink={
   async connect(code,{silent}={}){
     code=normCode(code);if(!validCode(code))return null;
-    const{key,tid}=await deriveRace(code),base='shco/v1/'+tid,m=new Mqtt(BROKERS[code[0]]);
-    const link={code,key,base,m,race:null,connected:false,onRace:null,ownedByRun:true,
-      publishState(st){seal(key,Object.assign({v:1,type:'p'},st)).then(b=>m.publish(base+'/p/'+st.pid,b,true))},
-      publishTrack(pid,name,e){seal(key,Object.assign({v:1,type:'t',pid,name},e)).then(b=>m.publish(base+'/t/'+pid,b,true))},
-      publishMsgs(pid,list){seal(key,{v:1,type:'m',pid,list}).then(b=>m.publish(base+'/m/'+pid,b,true))},
+    const{key,tid}=await deriveRace(code),base='shco/v1/'+tid,m=new Mqtt(BROKERS[code[0]]),qn=uid(),seq={};
+    let raw=null,busy=0,askT=0,ask=null;const clk={};
+    const loc=r=>r&&r.startAt&&link.off?Object.assign({},r,{startAt:r.startAt+link.off}):r;
+    const out=(t,obj,retain,cb)=>{busy++;seq[t]=(seq[t]||Promise.resolve()).then(()=>seal(key,obj)).then(b=>m.publish(base+t,b,retain,cb)).catch(e=>console.error(e)).then(()=>{busy--})};
+    const link={code,key,base,m,race:null,connected:false,onRace:null,onClock:null,ownedByRun:true,off:0,synced:false,
+      publishState(st,cb){const o=this.off,s=Object.assign({v:1,type:'p'},st,{k:st.upd||Date.now(),si:st.sos||undefined});
+        if(o){['startAt','finishAt','upd','sos','back'].forEach(k=>{if(s[k])s[k]-=o});if(s.pos)s.pos=Object.assign({},s.pos,{t:s.pos.t-o})}
+        out('/p/'+st.pid,s,true,cb);if(!this.synced&&Date.now()-askT>15000)this.askClock()},
+      publishTrack(pid,name,e){out('/t/'+pid,Object.assign({v:1,type:'t',pid,name},e,{t0:e.t0-this.off}),true)},
+      publishMsgs(pid,list,cb){out('/m/'+pid,{v:1,type:'m',pid,list:list.map(x=>{const y=Object.assign({},x,{t:x.t-this.off});delete y.ok;return y})},true,cb)},
       onOrgMsgs:null,listenOrg(){if(this._lo)return;this._lo=1;m.subscribe(base+'/mo/+')},
+      idle(){return!busy&&!m.pending.size},
+      askClock(){if(!m.connected)return;askT=Date.now();ask=askT;m.subscribe(base+'/a/'+qn);out('/q/'+qn,{v:1,type:'q',t1:askT},false)},
       close(){m.close()}};
+    const clock=d=>{
+      const t4=Date.now(),rtt=t4-d.t1;if(d.t1!==ask||rtt<0||rtt>4000)return;
+      let o=Math.round((d.t1+t4)/2-d.t);if(Math.abs(o)<=rtt/2+60)o=0;clk[d.oid]=o;
+      const src=raw&&raw.src,v=src&&clk[src]!=null?clk[src]:o;link.synced=!src||clk[src]!=null;
+      if(setOff(v)&&link.onClock)link.onClock();
+    };
+    const setOff=v=>{if(Math.abs(v-link.off)<200&&!(v===0&&link.off))return false;link.off=v;link.race=loc(raw);return true};
     let waiter=null;
-    m.onstate=c=>{link.connected=c;if(current==='run')Run.render();if(current==='follow')Follow.render()};
+    m.onstate=c=>{link.connected=c;if(current==='run')Run.render();if(current==='follow')Follow.render();if(Retour.on)Retour.render()};
     m.onMessage(async(topic,pl)=>{
-      if(topic.startsWith(base+'/mo/')){if(!pl.length||!link.onOrgMsgs)return;try{const d=await unseal(key,pl);if(d&&d.list)link.onOrgMsgs(d.list)}catch(e){}return}
+      if(topic===base+'/a/'+qn){if(pl.length)try{const d=await unseal(key,pl);if(d&&d.t)clock(d)}catch(e){}return}
+      if(topic.startsWith(base+'/mo/')){if(!pl.length||!link.onOrgMsgs)return;try{const d=await unseal(key,pl);if(d&&d.list)link.onOrgMsgs(d.list.map(x=>x&&x.t?Object.assign({},x,{t:x.t+link.off}):x))}catch(e){}return}
       if(topic!==base+'/race')return;
-      if(!pl.length){link.race={status:'deleted'};if(link.onRace)link.onRace(link.race);if(waiter)waiter(link.race);return}
-      try{const r=await unseal(key,pl);link.race=r;if(link.onRace)link.onRace(r);if(waiter){waiter(r);waiter=null}}catch(e){}
+      if(!pl.length){raw=null;link.race={status:'deleted'};if(link.onRace)link.onRace(link.race);if(waiter)waiter(link.race);return}
+      try{const r=await unseal(key,pl);raw=r;if(r.src){if(clk[r.src]!=null)setOff(clk[r.src]);else{link.synced=false;if(Date.now()-askT>1500)link.askClock()}}link.race=loc(r);if(link.onRace)link.onRace(link.race);if(waiter){waiter(link.race);waiter=null}}catch(e){}
     });
     m.subscribe(base+'/race');m.connect();
     const r=await new Promise(res=>{waiter=res;setTimeout(()=>res(null),12000)});waiter=null;
@@ -4957,6 +5060,7 @@ $('#jScan').onclick=()=>{if(Join.stream)Join.stopScan();else Join.scan()};
    m/<pid>   derniers messages d'un coureur ou pratiquant (retenus)
    mo/<oid>  derniers messages d'un organisateur (retenus)
    o/<oid>   présence d'un organisateur (nom, dernière activité)
+   Un message n'est annoncé « envoyé » qu'après confirmation du relais (m.ok).
    Les coureurs écrivent aux organisateurs ; les organisateurs écrivent à tous ou à une personne. */
 const QUICK_P=[{k:'ok',t:'👍 Tout va bien'},{k:'lost',t:'🧭 Je suis perdu(e)'},{k:'late',t:'⏳ Je vais être en retard'},
   {k:'stop',t:'↩ J\'arrête, je rentre'},{k:'pos',t:'📍 Ma position',pos:true},{k:'sos',t:'🆘 Besoin d\'aide',pos:true}];
@@ -4966,11 +5070,10 @@ const hm=t=>new Date(t).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-dig
 const kmh=v=>v==null||!isFinite(v)?'—':(v*3.6).toFixed(1).replace('.',',')+' km/h';
 if(!Snd.sos)Snd.sos=function(){for(let i=0;i<6;i++)this.tone(i%2?660:990,0.22,{at:i*0.25,vol:0.55,type:'square'})};
 if(!Snd.msg)Snd.msg=function(){this.tone(880,0.09,{vol:0.35,type:'triangle'});this.tone(1175,0.12,{at:0.1,vol:0.35,type:'triangle'})};
-function notifyNative(title,body){
+function notifyNative(title,body,ch='msg'){
   if(!NATIVE||document.visibilityState!=='hidden'||!P.notif)return;
-  try{P.notif.schedule({notifications:[{id:Math.floor(Math.random()*2e9),title,body,smallIcon:APP.icon||'ic_stat_shadowco'}]}).catch(()=>{})}catch(e){}
+  Bg.channels().then(()=>P.notif.schedule({notifications:[{id:Math.floor(Math.random()*2e9),title,body,channelId:ch,smallIcon:APP.icon||'ic_stat_shadowco'}]})).catch(()=>{});
 }
-function speakMsg(text){try{Voice.say(text)}catch(e){}}
 
 /* vitesse instantanée : distance parcourue sur les 15 à 20 dernières secondes */
 function SpeedMeter(){this.pts=[]}
@@ -4993,18 +5096,18 @@ function chatItems(arr,me,colorOf,mode){
     if(m.sys)return sep+`<li class="sys">${esc(m.text)} · ${hm(m.t)}</li>`;
     const mine=m.from===me,org=m.role==='o',col=mine?'#00B4D8':org?'#222':colorOf(m.from);
     const to=mode==='org'&&org?` <span class="muted">→ ${m.to==='all'?'tous':esc(m.toName||'')}</span>`:mode==='p'&&org&&m.to!=='all'?' <span class="muted">(pour toi)</span>':'';
-    return sep+`<li class="msg${mine?' mine':''}${m.k==='sos'?' sos':''}"><div class="mh"><span class="dot" style="background:${col}">${esc(initials(m.name))}</span><b>${mine?'Moi':esc(m.name)}${org?' <span class="tag">orga</span>':''}</b>${to}<time>${hm(m.t)}</time></div>
+    return sep+`<li class="msg${mine?' mine':''}${m.k==='sos'?' sos':''}"><div class="mh"><span class="dot" style="background:${col}">${esc(initials(m.name))}</span><b>${mine?'Moi':esc(m.name)}${org?' <span class="tag">orga</span>':''}</b>${to}<time>${hm(m.t)}${mine?m.ok===false?' · <span class="wait">⏳ pas encore envoyé</span>':m.ok?' ✓':'':''}</time></div>
       <p>${esc(m.text)}</p>${m.pos?`<p class="hint">📍 ${m.pos.lat.toFixed(5)}, ${m.pos.lon.toFixed(5)}${mode==='org'?` <button type="button" class="mini" data-goto="${m.pos.lat},${m.pos.lon}">Voir sur la carte</button>`:''}</p>`:''}</li>`}).join('')
     :`<li class="hint">${mode==='org'?'Pas encore de message. Les coureurs peuvent t\'écrire ; tu peux écrire à tous ou à une personne.':'Pas encore de message. Écris aux organisateurs ou utilise un message rapide.'}</li>`;
 }
 const initials=n=>String(n||'?').split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
 
 /* ---------- côté coureur / pratiquant ---------- */
-const PMsg={on:false,link:null,pid:null,name:'',msgs:new Map(),my:[],lastRead:0,sos:null,ackT:0,onChange:null,box:null,
+const PMsg={on:false,link:null,pid:null,name:'',msgs:new Map(),my:[],lastRead:0,sos:null,ackT:0,onChange:null,box:null,late:false,
   start(o){
     this.on=true;this.link=o.link||null;this.pid=o.pid;this.name=o.name||'';this.onChange=o.onChange||null;
     const s=o.saved||{};this.msgs=new Map();this.my=s.my||[];this.lastRead=s.lastRead||Date.now();this.sos=s.sos||null;this.ackT=s.ackT||0;
-    (s.msgs||[]).forEach(m=>this.msgs.set(m.id,m));this.my.forEach(m=>this.msgs.set(m.id,m));this.syncT=Date.now();
+    (s.msgs||[]).forEach(m=>this.msgs.set(m.id,m));this.my.forEach(m=>this.msgs.set(m.id,m));this.syncT=Date.now();this.late=false;
     if(this.link)this.attach(this.link);
     if(NATIVE&&P.notif)(async()=>{try{const s=await P.notif.checkPermissions();if(s.display!=='granted')await P.notif.requestPermissions()}catch(e){}})();
     this.badge();
@@ -5018,7 +5121,7 @@ const PMsg={on:false,link:null,pid:null,name:'',msgs:new Map(),my:[],lastRead:0,
     (list||[]).forEach(m=>{
       if(!m||!m.id||(m.to!=='all'&&m.to!==this.pid)||this.msgs.has(m.id))return;
       m=Object.assign({},m,{rt:Date.now()});this.msgs.set(m.id,m);ch=true;
-      if(m.k==='ack'&&m.to===this.pid)this.ackT=Math.max(this.ackT,m.t);
+      if(m.k==='ack'&&m.to===this.pid)this.ackT=Math.max(this.ackT,m.re&&m.re===this.sos?m.re+1:m.t);
       if(m.t>this.syncT-20000)this.notify(m);
     });
     if(ch){this.render();this.badge();if(this.onChange)this.onChange(false)}
@@ -5026,35 +5129,49 @@ const PMsg={on:false,link:null,pid:null,name:'',msgs:new Map(),my:[],lastRead:0,
   notify(m){
     Snd.msg();vib([80,60,80]);
     const who=m.name||'Organisateur',spk=who==='Organisateur'?'l\'organisation':who;toast('💬 '+who+' : '+m.text);
-    speakMsg(`Message de ${spk} : ${m.text.replace(/^[^\wÀ-ÿ]+/,'')}`);
+    MsgVoice.say(`Message de ${spk} : ${m.text.replace(/^[^\wÀ-ÿ]+/,'')}`);
     notifyNative('💬 '+who,m.text);
   },
   send(text,q){
     text=String(text||'').trim().slice(0,400);if(!text||!this.on)return false;
-    const f=GPS.last,m={id:uid(),t:Date.now(),from:this.pid,name:this.name||'Coureur',role:'p',to:'org',text};
+    const f=GPS.last,m={id:uid(),t:Date.now(),from:this.pid,name:this.name||'Coureur',role:'p',to:'org',text,ok:false};
     if(q){m.k=q.k;if(q.pos&&f)m.pos={lat:+f.lat.toFixed(5),lon:+f.lon.toFixed(5)}}
-    if(q&&q.k==='sos')this.sos=m.t;if(q&&q.k==='ok')this.sos=null;
+    if(q&&q.k==='sos'){this.sos=m.t;this.late=false}if(q&&q.k==='ok')this.sos=null;
     this.my.push(m);if(this.my.length>30)this.my.shift();this.msgs.set(m.id,m);
     this.publish();this.render();this.badge();if(this.onChange)this.onChange(true);
-    return true;
+    this.report(m);return true;
   },
-  publish(){if(this.link)this.link.publishMsgs(this.pid,this.my.slice(-30))},
+  /* dit la vérité sur l'envoi : parti, ou en attente de réseau */
+  report(m){
+    const sos=m.k==='sos',net=()=>!!(this.link&&this.link.connected);
+    watchSend(m,net,()=>{if(sos){if(this.sos!==m.t)return;this.late=false;this.badge();toast('🆘 Alerte envoyée aux organisateurs',true);MsgVoice.say('Alerte envoyée aux organisateurs.',false)}else toast(m.k==='ok'?'✓ Les organisateurs savent que tout va bien':'✓ Message envoyé')},
+      ()=>{if(sos){if(this.sos!==m.t)return;this.late=true;this.badge();Snd.warn();vib([400,150,400]);toast('⏳ Pas de réseau : ton alerte n\'est PAS encore partie. Urgence : appelle le 112.',true);
+          MsgVoice.say(tv('Pas de réseau. Ton alerte n\'est pas encore partie, elle partira dès que le réseau revient. En cas d\'urgence, appelle le 112.','Pas de réseau. Votre alerte n\'est pas encore partie, elle partira dès que le réseau revient. En cas d\'urgence, appelez le 112.'),false)}
+        else toast('⏳ Pas de réseau : le message partira dès que possible.',true)});
+  },
+  publish(){
+    if(!this.link)return;const l=this.my.slice(-30);
+    this.link.publishMsgs(this.pid,l,()=>{let ch=false;l.forEach(m=>{if(!m.ok){m.ok=true;ch=true}});if(ch&&this.on){this.render();this.badge();if(this.onChange)this.onChange(false)}});
+  },
+  sosSent(){const m=this.my.find(x=>x.k==='sos'&&x.t===this.sos);return!m||m.ok!==false},
   unread(){let n=0;this.msgs.forEach(m=>{if(m.from!==this.pid&&!m.sys&&(m.rt||0)>this.lastRead)n++});return n},
   badge(){
     const n=this.on?this.unread():0,s=this.on&&this.sosActive();
     document.querySelectorAll('.pmsgBadge').forEach(b=>{b.textContent=n?String(n):'';b.hidden=!n});
     document.querySelectorAll('.pmsgBtn').forEach(b=>{b.classList.toggle('sos',!!s);b.hidden=!this.on||!this.link});
-    ['runSos','fwSos'].forEach(id=>{const e=document.getElementById(id);if(!e)return;
-      e.hidden=!s;if(s){const h=`<div class="sosrow"><span>🆘 Alerte envoyée · ${this.ackT>s?'<b>reçue par l\'organisation</b>':'en attente de réponse'}</span><span class="sosbtns"><button type="button" class="mini" data-sosok>✔ Tout va bien</button><a class="mini" href="tel:112">📞 112</a></span></div>`;if(e._h!==h){e._h=h;e.innerHTML=h}}});
+    ['runSos','fwSos','retSos'].forEach(id=>{const e=document.getElementById(id);if(!e)return;
+      e.hidden=!s;if(s){const h=`<div class="sosrow"><span>${this.sosSent()?`🆘 Alerte envoyée · ${this.ackT>s?'<b>reçue par l\'organisation</b>':'en attente de réponse'}`:this.late?'⏳ <b>Alerte pas encore partie</b> : pas de réseau, envoi dès que possible':'🆘 Envoi de l\'alerte…'}</span><span class="sosbtns"><button type="button" class="mini" data-sosok>✔ Tout va bien</button><a class="mini" href="tel:112">📞 112</a></span></div>`;if(e._h!==h){e._h=h;e.innerHTML=h}}});
   },
   open(){
     if(!this.on)return;const box=this.box=document.createElement('div');box.className='chatbox';
     box.innerHTML=`<p class="hint">Tes messages ne sont lus que par les organisateurs.</p><ul class="chat" id="pmList"></ul>
+      ${MsgVoice.last&&(settings.voiceMode==='app'||settings.voiceMode==='sr')?'<button type="button" id="pmReplay">🔊 Réécouter le dernier message</button>':''}
       <div class="chatquick">${QUICK_P.map((q,i)=>`<button type="button" class="${q.k==='sos'?'danger':''}" data-q="${i}">${q.t}</button>`).join('')}</div>
       <form class="chatform" id="pmForm"><input type="text" id="pmIn" maxlength="400" placeholder="Message aux organisateurs" aria-label="Message aux organisateurs" autocomplete="off"><button type="submit" class="primary">Envoyer</button></form>`;
     Sheet.show('💬 Messages',box,()=>{this.box=null});
     box.querySelector('.chatquick').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(b)this.quick(+b.dataset.q)});
-    box.querySelector('#pmForm').addEventListener('submit',e=>{e.preventDefault();const i=box.querySelector('#pmIn');if(this.send(i.value)){i.value='';toast('Message envoyé')}});
+    box.querySelector('#pmForm').addEventListener('submit',e=>{e.preventDefault();const i=box.querySelector('#pmIn');if(this.send(i.value))i.value=''});
+    const rp=box.querySelector('#pmReplay');if(rp)rp.onclick=()=>MsgVoice.replay();
     this.lastRead=Date.now();this.render(true);this.badge();
   },
   render(force){
@@ -5068,12 +5185,12 @@ const PMsg={on:false,link:null,pid:null,name:'',msgs:new Map(),my:[],lastRead:0,
       const v=await modal({title:'🆘 Demander de l\'aide ?',body:'<p>Les organisateurs reçoivent une alerte avec ta position. Tu pourras indiquer ensuite que tout va bien.</p><p class="hint">En cas d\'urgence vitale, appelle le 112.</p>',buttons:[{label:'🆘 Envoyer l\'alerte',value:true,danger:true},{label:'Annuler',value:false}]});
       if(!v)return;if(!GPS.last)toast('Position GPS inconnue : l\'alerte part sans position.',true);
     }
-    if(this.send(q.t,q)){vib(40);toast(q.k==='sos'?'🆘 Alerte envoyée aux organisateurs':'Message envoyé',q.k==='sos');if(q.k==='sos'){if(this.box)Sheet.hide();speakMsg('Alerte envoyée aux organisateurs.')}}
+    if(this.send(q.t,q)){vib(40);if(q.k==='sos'&&this.box)Sheet.hide()}
   }
 };
 document.addEventListener('click',e=>{
   if(e.target.closest('.pmsgBtn')){PMsg.open();return}
-  if(e.target.closest('[data-sosok]')){PMsg.send('👍 Tout va bien',QUICK_P[0]);toast('Les organisateurs sont prévenus que tout va bien')}
+  if(e.target.closest('[data-sosok]')){PMsg.send('👍 Tout va bien',QUICK_P[0])}
 });
 
 /* ---------- rejoindre l'organisation d'une course (co-organisateur) ---------- */
@@ -5112,11 +5229,175 @@ const LayerPick={open(map){
   box.addEventListener('click',e=>{const b=e.target.closest('[data-ly]');if(!b)return;settings.orgLayer=b.dataset.ly;saveSettings();setMapStyle(map);Sheet.hide();toast('🗂 '+LAYER_NAMES[b.dataset.ly])});
 }};
 
+/* ---------------- Fiabilité : arrière-plan, voix des messages, envois différés, suivi du retour ---------------- */
+/* tutoiement dans Shadow CO, vouvoiement pour la voix d'O'Guide */
+const tv=(tu,vous)=>APP.scheme==='oguide'?vous:tu;
+
+/* Messages lus à voix haute : jamais coupés par le guidage. Ils attendent la fin de l'annonce en cours ; si une annonce
+   importante (balise validée, départ…) les interrompt, ils sont relus ensuite. */
+const MsgVoice={q:[],cur:null,last:null,lastT:0,iv:null,
+  say(text,keep=true){if(keep){this.last=text;this.lastT=Date.now()}this.q.push({text,tries:0});this.q=this.q.slice(-5);if(!this.iv)this.iv=setInterval(()=>this.step(),250);this.step()},
+  step(){
+    const busy=Voice.busy(),c=this.cur;
+    if(c){
+      if(c.n!==Voice.seq){if(++c.tries<3)this.q.unshift(c);this.cur=null}
+      else if(!busy&&Date.now()-c.t>(settings.voiceMode==='app'?900:Math.min(9000,c.text.length*55)))this.cur=null;
+      return}
+    if(!this.q.length){clearInterval(this.iv);this.iv=null;return}
+    if(busy)return;const it=this.q.shift();Voice.say(it.text);it.n=Voice.seq;it.t=Date.now();this.cur=it;
+  },
+  active(){return!!(this.cur||this.q.length)},
+  clear(){this.q=[];this.cur=null},
+  /* dernier message, tant qu'il est récent : relu quand on demande la répétition du guidage */
+  recent(ms=120000){return this.last&&Date.now()-this.lastT<ms?this.last:null},
+  replay(){if(!this.last)return;this.clear();Voice.stop();setTimeout(()=>this.say(this.last,false),150)}
+};
+
+/* suit un envoi jusqu'à la confirmation du relais : ok() quand il est parti, late() si le réseau manque */
+function watchSend(m,connected,ok,late){
+  const t0=Date.now();let told=false;
+  const iv=setInterval(()=>{
+    if(m.ok){clearInterval(iv);ok(told);return}
+    if(!told&&Date.now()-t0>(connected()?6000:700)){told=true;late()}
+    if(Date.now()-t0>6*3600000)clearInterval(iv);
+  },200);
+}
+
+/* ---------- appli active en arrière-plan (organisateur) ----------
+   Android : service au premier plan qui garde la connexion écran éteint. Navigateur : écran gardé allumé. */
+const Bg={on:false,lis:false,
+  async start(title,text){
+    if(this.on)return;this.on=true;
+    if(!NATIVE||!P.keep){Wake.on();return}
+    try{await this.channels();await P.keep.start({title,text});if(!this.lis){this.lis=true;P.keep.addListener('tick',()=>this.tick())}}
+    catch(e){console.warn('KeepAlive',e);Wake.on()}
+  },
+  stop(){if(!this.on)return;this.on=false;Wake.off();if(NATIVE&&P.keep)P.keep.stop().catch(()=>{})},
+  tick(){Mqtt.all.forEach(m=>m.check());if(Org.m)Org.beat()},
+  /* canaux de notification : le SOS sonne et s'affiche même écran verrouillé */
+  channels(){if(!NATIVE||!P.notif||!P.notif.createChannel)return Promise.resolve();
+    return this._ch||(this._ch=(async()=>{try{
+      await P.notif.createChannel({id:'sos',name:'Alertes SOS',description:'Demandes d\'aide des coureurs',importance:5,visibility:1,vibration:true,lights:true,lightColor:'#FF0000'});
+      await P.notif.createChannel({id:'msg',name:'Messages',description:'Messages des coureurs et des organisateurs',importance:4,visibility:1,vibration:true});
+    }catch(e){}})())},
+  /* petit rappel sur le tableau de bord : autorisation Android, ou page à garder ouverte sur navigateur */
+  async hint(){
+    const el=$('#orgBg');if(!el)return;el.hidden=true;const k=APP.scheme+'.bghint.v1',ongoing=Org.o&&(Org.o.status==='open'||Org.o.status==='started');
+    if(!ongoing||store.get(k,false))return;
+    if(NATIVE){
+      let ok=true;try{ok=(await P.keep.battery()).ok}catch(e){}if(ok)return;
+      el.innerHTML='<span>🔋 Écran éteint, Android peut bloquer les alertes. Autorise l\'appli à rester active.</span><span class="sosbtns"><button type="button" class="mini primary" data-bg="ask">Autoriser</button><button type="button" class="mini" data-bg="no">Plus tard</button></span>';
+    }else el.innerHTML='<span>📱 Sur navigateur, les alertes n\'arrivent que si cette page reste affichée. L\'écran reste allumé.</span><span class="sosbtns"><button type="button" class="mini" data-bg="no">Compris</button></span>';
+    el.hidden=false;
+    el.onclick=async e=>{const b=e.target.closest('[data-bg]');if(!b)return;if(b.dataset.bg==='ask'){try{await P.keep.askBattery()}catch(x){}setTimeout(()=>this.hint(),4000)}else store.set(k,true);el.hidden=true};
+  }
+};
+
+/* ---------- envois différés ----------
+   Le dernier état (arrivée, abandon, retour) est gardé jusqu'à ce que le relais l'ait reçu, même si l'appli est fermée. */
+const Outbox={live:new Set(),
+  key:()=>APP.scheme+'.outbox.v1',
+  list(){return store.get(this.key(),[])},
+  put(e){store.set(this.key(),this.list().filter(x=>x.pid!==e.pid).concat(e).slice(-6))},
+  del(pid){const l=this.list().filter(x=>x.pid!==pid);if(l.length)store.set(this.key(),l);else store.del(this.key())},
+  /* e : {code,pid,name,sname,st,trk,my} ; le lien est fermé une fois l'envoi confirmé */
+  hold(link,e){
+    e.t=e.t||Date.now();this.put(e);this.live.add(e.pid);const t0=Date.now();let told=false;
+    const iv=setInterval(()=>{
+      if(link.idle()&&Date.now()-t0>1200){clearInterval(iv);this.del(e.pid);this.live.delete(e.pid);setTimeout(()=>{try{link.close()}catch(x){}},1500);
+        if(told)toast(`📡 ${e.sname||'Course'} : résultat transmis à l'organisateur`);return}
+      if(!told&&Date.now()-t0>7000){told=true;toast('📡✖ Pas de réseau : ton résultat partira dès que possible.',true)}
+    },400);
+  },
+  send(link,e){link.publishState(e.st);if(e.trk)link.publishTrack(e.pid,e.name,e.trk);if(e.my&&e.my.length)link.publishMsgs(e.pid,e.my)},
+  async flush(){
+    if(this.busy)return;this.busy=true;
+    try{for(const e of this.list()){
+      if(this.live.has(e.pid))continue;if(Date.now()-e.t>3*86400000){this.del(e.pid);continue}
+      const link=await RaceLink.connect(e.code,{silent:true});if(!link){this.del(e.pid);continue}
+      if(!link.race){link.close();continue}
+      if(link.race.status==='deleted'){this.del(e.pid);link.close();continue}
+      link.off=e.off||0;this.send(link,e);this.hold(link,e);
+    }}catch(x){console.error(x)}finally{this.busy=false}
+  }
+};
+setInterval(()=>{if(Outbox.list().length&&navigator.onLine!==false)Outbox.flush()},60000);
+window.addEventListener('online',()=>setTimeout(()=>Outbox.flush(),2500));
+
+/* ---------- suivi du retour ----------
+   Après un abandon ou un arrêt décidé par le coureur : position, messages et SOS restent actifs
+   jusqu'à « Je suis bien rentré(e) » ou la clôture de la course. */
+const RETOUR_MAX=4*3600000;
+const Retour={on:false,
+  key:()=>APP.scheme+'.retour.v1',
+  start(o){
+    Object.assign(this,{on:true,link:o.link,code:o.code,pid:o.pid,name:o.name,sname:o.sname||'',st:Object.assign({},o.st),track:(o.track||[]).slice(-3000),t0:o.t0||Date.now(),lastPub:0,lastTrk:0,lastSave:0});
+    if(this.link)this.link.onRace=r=>this.onRace(r);
+    const ch=()=>{this.save();this.publish(true);this.render()};
+    if(o.msg)PMsg.start({link:this.link,pid:this.pid,name:this.name,saved:o.msg,onChange:ch});else PMsg.onChange=ch;
+    GPS.start();this.unsub=GPS.on(f=>this.onFix(f));if(!NATIVE)Wake.on();
+    clearInterval(this.tickI);this.tickI=setInterval(()=>this.tick(),1000);
+    this.save();this.publish(true);this.render();PMsg.badge();
+  },
+  onFix(f){
+    if(!this.on)return;if(f.acc<=30){const tr=this.track,l=tr[tr.length-1];if(!l||dist({lat:l[0],lon:l[1]},f)>=5)tr.push([+f.lat.toFixed(6),+f.lon.toFixed(6),Date.now()])}
+    this.publish();
+  },
+  tick(){if(!this.on)return;if(Date.now()-this.t0>RETOUR_MAX){this.end('auto');return}this.publish();if(Date.now()-this.lastSave>30000)this.save()},
+  state(end){const f=GPS.last,s=Object.assign({},this.st,{sos:PMsg.on&&PMsg.sosActive()||undefined,bat:Battery.level,upd:Date.now(),ret:end?undefined:1});
+    if(f)s.pos={lat:+f.lat.toFixed(6),lon:+f.lon.toFixed(6),acc:f.sim?3:Math.round(f.acc),t:f.t,sim:f.sim?1:undefined};return s},
+  publish(force){
+    if(!this.link)return;const now=Date.now();if(!force&&now-this.lastPub<10000)return;this.lastPub=now;this.link.publishState(this.state());
+    if(force||now-this.lastTrk>60000){this.lastTrk=now;const e=encTrack(this.track);if(e)this.link.publishTrack(this.pid,this.name,e)}
+  },
+  save(){if(!this.on)return;this.lastSave=Date.now();store.set(this.key(),{code:this.code,pid:this.pid,name:this.name,sname:this.sname,st:this.st,track:this.track.slice(-1500),t0:this.t0,off:this.link?this.link.off:0,msg:PMsg.snapshot()})},
+  onRace(r){if(this.on&&r&&(r.status==='closed'||r.status==='deleted'))this.end('closed')},
+  async askEnd(){
+    const v=await modal({title:'Bien rentré(e) ?',body:'<p>L\'organisateur est prévenu et ne voit plus ta position.</p>',buttons:[{label:'✔ Oui, je suis rentré(e)',value:true,primary:true},{label:'Pas encore',value:false}]});
+    if(v)this.end('ok');
+  },
+  end(how){
+    if(!this.on)return;const link=this.link;
+    if(how==='ok'){this.st.back=Date.now();PMsg.sos=null}
+    const st=this.state(true),trk=encTrack(this.track),my=PMsg.my.slice(-30);
+    this.on=false;clearInterval(this.tickI);if(this.unsub)this.unsub();this.unsub=null;store.del(this.key());PMsg.stop();GPS.stop();Wake.off();this.render();
+    if(link){link.onRace=null;const e={code:this.code,pid:this.pid,name:this.name,sname:this.sname,st,trk,my,off:link.off};Outbox.send(link,e);Outbox.hold(link,e)}
+    if(how==='ok'){Snd.ok();toast('✔ L\'organisateur est prévenu que tu es rentré(e)');Voice.say(tv('L\'organisateur est prévenu que tu es rentré.','L\'organisateur est prévenu que vous êtes rentré.'))}
+    else if(how==='closed')toast('L\'organisateur a clos la course : le suivi de ton retour est terminé.');
+    else if(how==='auto')toast('Suivi du retour arrêté après 4 heures.');
+  },
+  render(){
+    const b=$('#retBar');if(!b)return;b.hidden=!this.on;document.body.classList.toggle('ret-on',this.on);if(!this.on)return;
+    const n=$('#retNet'),t=this.link&&this.link.connected?'📡 connecté':'📡✖ hors réseau, envoi dès que possible';if(n.textContent!==t)n.textContent=t;
+  },
+  async resume(){
+    const a=store.get(this.key(),null);if(!a||this.on)return;if(Date.now()-a.t0>RETOUR_MAX){store.del(this.key());return}
+    const link=await RaceLink.connect(a.code,{silent:true});if(!link||this.on||(PMsg.on)){if(link)link.close();return}
+    if(link.race&&(link.race.status==='closed'||link.race.status==='deleted')){store.del(this.key());link.close();return}
+    link.off=a.off||0;this.start(Object.assign({},a,{link}));
+  }
+};
+$('#retOk').onclick=()=>Retour.askEnd();
+
+/* ---------- liste mise à jour sans être reconstruite : un clic ou le focus du lecteur d'écran n'est jamais perdu ---------- */
+function syncRows(ul,rows,empty){
+  if(!rows.length){if(ul._e!==empty||ul._m){ul._e=empty;ul._m=null;ul.innerHTML=empty}return}
+  if(!ul._m){ul.innerHTML='';ul._m=new Map();ul._e=null}
+  const foc=ul.contains(document.activeElement)?document.activeElement:null,seen=new Set();
+  rows.forEach((r,i)=>{
+    let li=ul._m.get(r.k);if(!li){li=document.createElement('li');const b=document.createElement('button');b.type='button';b.dataset.pid=r.k;li.appendChild(b);ul._m.set(r.k,li)}
+    const b=li.firstChild;if(b.className!==r.cls)b.className=r.cls;if(b._h!==r.h){b._h=r.h;b.innerHTML=r.h}
+    if(ul.children[i]!==li)ul.insertBefore(li,ul.children[i]||null);seen.add(r.k)});
+  ul._m.forEach((li,k)=>{if(!seen.has(k)){li.remove();ul._m.delete(k)}});
+  if(foc&&foc.isConnected&&document.activeElement!==foc)foc.focus({preventScroll:true});
+}
+
 /* ---------------- Suivi d'entraînement : côté pratiquant ----------------
    Aucun parcours, aucune info : le téléphone envoie sa position et sa trace à l'encadrant. */
 const Follow={on:false,link:null,tickI:null,unsub:null,
   begin(a){
-    const st=a.resume||{},link=a.link||null;
+    if(Retour.on)Retour.end('new');
+    const st=a.resume||{},link=a.link||null;if(link&&st.off)link.off=st.off;
     clearInterval(this.tickI);if(this.unsub)this.unsub();
     Object.assign(this,{link,code:st.code||(link&&link.code),name:a.name||st.name||'Pratiquant',sname:(link&&link.race&&link.race.name)||st.sname||'Entraînement',
       pid:st.pid||uid(),startAt:st.startAt||Date.now(),finishAt:null,track:st.track||[],dist:st.dist||0,status:'running',on:true,lastPub:0,lastTrk:0,lastSave:0,sm:new SpeedMeter()});
@@ -5140,15 +5421,18 @@ const Follow={on:false,link:null,tickI:null,unsub:null,
   },
   tick(){if(!this.on)return;this.publish();this.saveSoon();this.render()},
   publish(force){
-    if(!this.link)return;const now=Date.now();if(!force&&now-this.lastPub<5000)return;this.lastPub=now;const f=GPS.last;
-    this.link.publishState({pid:this.pid,name:this.name,kind:'train',status:this.status,startAt:this.startAt,finishAt:this.finishAt,dist:Math.round(this.dist),
-      spd:this.status==='running'?this.sm.value():undefined,sos:PMsg.on&&PMsg.sosActive()||undefined,endBy:this.status==='stopped'?'runner':undefined,
-      pos:f?{lat:+f.lat.toFixed(6),lon:+f.lon.toFixed(6),acc:f.sim?3:Math.round(f.acc),t:f.t,sim:f.sim?1:undefined}:null,bat:Battery.level,app:NATIVE?'android':'web',upd:now});
+    if(!this.link)return;const now=Date.now();if(!force&&now-this.lastPub<5000)return;this.lastPub=now;
+    this.link.publishState(this.state());
     if(force||now-this.lastTrk>30000){this.lastTrk=now;const e=encTrack(this.track.slice(-4000));if(e)this.link.publishTrack(this.pid,this.name,e)}
+  },
+  state(){
+    const f=GPS.last;return{pid:this.pid,name:this.name,kind:'train',status:this.status,startAt:this.startAt,finishAt:this.finishAt,dist:Math.round(this.dist),
+      spd:this.status==='running'?this.sm.value():undefined,sos:PMsg.on&&PMsg.sosActive()||undefined,endBy:this.status==='stopped'?'runner':undefined,
+      pos:f?{lat:+f.lat.toFixed(6),lon:+f.lon.toFixed(6),acc:f.sim?3:Math.round(f.acc),t:f.t,sim:f.sim?1:undefined}:null,bat:Battery.level,app:NATIVE?'android':'web',upd:Date.now()};
   },
   saveSoon(){if(Date.now()-this.lastSave>20000)this.save()},
   save(){if(!this.on)return;this.lastSave=Date.now();
-    store.set(K.follow,{code:this.code,name:this.name,sname:this.sname,pid:this.pid,startAt:this.startAt,dist:this.dist,track:this.track.slice(-3000),msg:PMsg.on?PMsg.snapshot():undefined})},
+    store.set(K.follow,{code:this.code,name:this.name,sname:this.sname,pid:this.pid,startAt:this.startAt,dist:this.dist,track:this.track.slice(-3000),off:this.link?this.link.off:0,msg:PMsg.on?PMsg.snapshot():undefined})},
   onRace(r){if(!this.on||!r)return;if(r.name&&r.name!==this.sname){this.sname=r.name;$('#fwName').textContent=r.name}
     if(r.status==='closed'||r.status==='deleted')this.stop('closed')},
   async askStop(){
@@ -5160,7 +5444,8 @@ const Follow={on:false,link:null,tickI:null,unsub:null,
     this.status=status;this.finishAt=Date.now();this.publish(true);
     this.on=false;clearInterval(this.tickI);if(this.unsub)this.unsub();this.unsub=null;
     store.del(K.follow);PMsg.stop();GPS.stop();Wake.off();vib([300,100,300]);
-    const link=this.link;setTimeout(()=>{if(link)link.close();if(this.link===link)this.link=null},4000);
+    const link=this.link;this.link=null;
+    if(link){link.onRace=null;Outbox.hold(link,{code:this.code,pid:this.pid,name:this.name,sname:this.sname,st:this.state(),trk:encTrack(this.track.slice(-4000)),my:PMsg.my.slice(-30),off:link.off})}
     if(current!=='follow')show('follow');
     $('#fwIcon').classList.remove('on');$('#fwIcon').textContent='✅';$('#fwTitle').textContent='Suivi terminé';
     $('#fwState').textContent=status==='closed'?'L\'encadrant a terminé la séance.':'Tu as arrêté le suivi.';
@@ -5235,7 +5520,7 @@ $('#osCreate').onclick=()=>OrgSetup.create();
 const profIcon=st=>st.og==='blind'?' 👂':st.og==='low'?' 👁':'';
 const PALETTE=['#E6194B','#3CB44B','#4363D8','#F58231','#911EB4','#42D4F4','#F032E6','#9A6324','#000075','#808000','#469990','#DC143C','#2E8B57','#8B008B','#FF4500','#1E90FF'];
 const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runners:{},trails:{},tracks:{},tickI:null,focus:null,lastSave:0,
-  omsgs:new Map(),myMsgs:[],orgs:{},ev:{},lastRead:0,chatBox:null,chatTo:'all',openedAt:0,oh:null,raceSeen:false,
+  omsgs:new Map(),myMsgs:[],orgs:{},ev:{},lastRead:0,chatBox:null,chatTo:'all',openedAt:0,oh:null,raceSeen:false,mk:{},_ft:{},ring:{},
   statusLabel(s,kind){return(kind==='train'?{open:'en cours',closed:'terminée',deleted:'archivée'}:{open:'inscriptions ouvertes',started:'en cours',closed:'close',deleted:'archivée'})[s]||s},
   isTrain(){return!!this.o&&this.o.kind==='train'},
   fitAll(){const b=L.latLngBounds([]);if(this.o.course)this.o.course.points.forEach(p=>b.extend([p.lat,p.lon]));
@@ -5246,13 +5531,15 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
     if(!store.set(this.dataKey(),{runners:this.runners,tracks:tr,saved:Date.now(),msgs:[...this.omsgs.values()].sort((a,b)=>a.t-b.t).slice(-300),my:this.myMsgs.slice(-40),ev:this.ev,orgs:this.orgs,lastRead:this.lastRead}))toast('Mémoire pleine : exporte les résultats.',true)},
   saveSoon(){if(Date.now()-this.lastSave>15000)this.saveData()},
   /* trace la plus complète : trace envoyée par le coureur + positions reçues en direct */
-  fullTrack(pid){const a=(this.tracks[pid]||[]).concat(this.trails[pid]||[]).sort((x,y)=>x[2]-y[2]),o=[];
+  fullTrack(pid){const x=this.tracks[pid]||[],y=this.trails[pid]||[],k=x.length+':'+y.length+':'+(x.length?x[x.length-1][2]:0)+':'+(y.length?y[y.length-1][2]:0),c=this._ft[pid];
+    if(c&&c.k===k)return c.v;const v=this.joinTrack(pid);this._ft[pid]={k,v};return v},
+  joinTrack(pid){const a=(this.tracks[pid]||[]).concat(this.trails[pid]||[]).sort((x,y)=>x[2]-y[2]),o=[];
     for(const q of a){const l=o[o.length-1];if(!l||q[2]-l[2]>=1500)o.push(q)}return o},
   save(){const all=store.get(K.orgs,[]),i=all.findIndex(x=>x.code===this.o.code);if(i>=0)all[i]=this.o;else all.push(this.o);store.set(K.orgs,all)},
   resume(code){const o=store.get(K.orgs,[]).find(x=>x.code===code);if(o)this.open(o)},
   async open(o){
     this.o=o;this.runners={};this.trails={};this.tracks={};this.focus=null;Replay.close(true);show('org');
-    this.omsgs=new Map();this.myMsgs=[];this.orgs={};this.ev={};this.lastRead=Date.now();this.openedAt=Date.now();this.raceSeen=false;
+    this.omsgs=new Map();this.myMsgs=[];this.orgs={};this.ev={};this.lastRead=Date.now();this.openedAt=Date.now();this.raceSeen=false;this._ft={};this.ring={};this.clearRun();
     const sd=store.get(this.dataKey(),null);
     if(sd){this.runners=sd.runners||{};Object.entries(sd.tracks||{}).forEach(([pid,e])=>{this.tracks[pid]=decTrack(e)});
       (sd.msgs||[]).forEach(m=>this.omsgs.set(m.id,m));this.myMsgs=sd.my||[];this.ev=sd.ev||{};this.orgs=sd.orgs||{};this.lastRead=sd.lastRead||Date.now()}
@@ -5262,7 +5549,8 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
     if(!this.map){this.map=makeMap($('#orgMap'),'org');this.lay=L.layerGroup().addTo(this.map);this.runLay=L.layerGroup().addTo(this.map)}else setMapStyle(this.map);
     const b=tr?(this.lay.clearLayers(),null):drawCourse(this.lay,o.course,{mode:o.course.mode});this.fitted=false;
     setTimeout(()=>{this.map.invalidateSize();if(b)this.map.fitBounds(b,{padding:[30,30],maxZoom:18});else if(tr){this.fitted=this.fitAll();if(!this.fitted&&GPS.last)this.map.setView([GPS.last.lat,GPS.last.lon],15)}},80);
-    this.render();this.badge();
+    this.render();this.badge();Bg.hint();
+    if(o.status==='open'||o.status==='started')Bg.start(`${APP.name} – ${o.name}`,'Suivi actif : messages et alertes SOS reçus même écran éteint.');
     if(o.status==='deleted'){$('#orgNet').textContent='🗄';$('#orgNet').title='Course archivée sur cet appareil';return}
     this.oh=o.token?await orgHash(o.code,o.token):(o.oh||null);
     const{key,tid}=await deriveRace(o.code);this.key=key;this.base='shco/v1/'+tid;
@@ -5271,23 +5559,35 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
       if(!c)return;this.presence();if(this.myMsgs.length)this.publishMsgs();
       clearTimeout(this.rsT);if(!o.pubd){this.publishRace();return}
       this.raceSeen=false;this.rsT=setTimeout(()=>{if(!this.raceSeen&&this.o===o)this.publishRace()},2500)};
-    m.onMessage(async(topic,pl)=>{
+    m.onMessage(async(topic,pl,old)=>{
       const b0=this.base+'/';if(!topic.startsWith(b0))return;const sub=topic.slice(b0.length);
       if(sub==='race'){this.onRaceMsg(pl);return}
-      if(!pl.length)return;
+      if(!pl.length||sub.startsWith('a/'))return;
       let d;try{d=await unseal(this.key,pl)}catch(e){return}if(!d)return;
       if(sub.startsWith('t/')){if(d.pid){this.tracks[d.pid]=mergeTracks(this.tracks[d.pid],decTrack(d));this.saveSoon()}return}
-      if(sub.startsWith('p/')){if(d.pid)this.onRunner(d);return}
+      if(sub.startsWith('p/')){if(d.pid){if(!old)d.rx=Date.now();this.onRunner(d)}return}
+      if(sub.startsWith('q/')){const b=await seal(this.key,{v:1,type:'a',t1:d.t1,t:Date.now(),oid:o.oid});if(this.m===m)m.publish(b0+'a/'+sub.slice(2),b,false);return}
       if(sub.startsWith('m/')){this.onMsgs(d.list,false);return}
       if(sub.startsWith('mo/')){this.onMsgs(d.list,true);return}
       if(sub.startsWith('o/')){if(d.oid&&d.oid!==o.oid){this.orgs[d.oid]={name:d.name,t:d.t};this.saveSoon()}}
     });
-    ['race','p/+','t/+','m/+','mo/+','o/+'].forEach(t=>m.subscribe(this.base+'/'+t));m.connect();
-    clearInterval(this.tickI);this.tickI=setInterval(()=>{if(current==='org')this.render();if(Date.now()-(this.lastPres||0)>60000)this.presence()},1000);
+    ['race','p/+','t/+','m/+','mo/+','o/+','q/+'].forEach(t=>m.subscribe(this.base+'/'+t));m.connect();
+    clearInterval(this.tickI);this.tickI=setInterval(()=>{if(current==='org'&&document.visibilityState!=='hidden')this.render();this.beat()},1000);
   },
-  leave(){Replay.close(true);clearInterval(this.tickI);clearTimeout(this.rsT);if(this.chatBox&&Sheet.open)Sheet.hide();if(this.o&&(Object.keys(this.runners).length||this.omsgs.size))this.saveData();if(this.m){this.m.close();this.m=null}},
+  /* présence, et rappel des SOS non pris en charge : toutes les 30 s pendant 15 min */
+  beat(){
+    const now=Date.now();if(now-(this.lastPres||0)>60000)this.presence();
+    Object.values(this.runners).forEach(st=>{if(!this.sosOn(st)||now-st.sos>900000||now-(this.ring[st.pid]||0)<30000||this.ackOf(st))return;this.ringSos(st)});
+  },
+  ringSos(st){this.ring[st.pid]=Date.now();Snd.unlock();Snd.sos();vib([600,200,600,200,900]);notifyNative('🆘 '+(st.name||'Coureur'),'demande de l\'aide','sos')},
+  clearRun(){if(this.runLay)this.runLay.clearLayers();this.mk={}},
+  /* rendu regroupé : au plus deux fois par seconde quand beaucoup de positions arrivent */
+  renderSoon(){if(this._rs||document.visibilityState==='hidden')return;this._rs=setTimeout(()=>{this._rs=null;if(current==='org')this.render()},500)},
+  leave(){
+    if(this.o&&(this.o.status==='open'||this.o.status==='started')&&Object.values(this.runners).some(st=>st.status==='running'||st.status==='waiting'||(st.ret&&!st.back)))toast('⚠ Hors du tableau de bord, tu ne reçois plus les messages ni les alertes SOS.',true);
+    Bg.stop();Replay.close(true);clearInterval(this.tickI);clearTimeout(this.rsT);if(this.chatBox&&Sheet.open)Sheet.hide();if(this.o&&(Object.keys(this.runners).length||this.omsgs.size))this.saveData();if(this.m){this.m.close();this.m=null}},
   raceMsg(){const o=this.o,c=o.course;return{v:1,type:'race',kind:o.kind||'race',name:o.name,course:c?{mode:c.mode,timeLimit:c.timeLimit,penalty:c.penalty,points:c.points}:null,opts:o.opts,status:o.status,startAt:o.startAt,created:o.created,
-    oh:this.oh||undefined,upd:o.rupd||0,by:o.oname}},
+    oh:this.oh||undefined,upd:o.rupd||0,by:o.oname,src:o.src}},
   async publishRace(){if(!this.m||!this.key||this.o.status==='deleted')return;this.raceSeen=true;this.m.publish(this.base+'/race',await seal(this.key,this.raceMsg()),true);if(!this.o.pubd){this.o.pubd=true;this.save()}},
   /* changement de statut fait par cet organisateur : diffusé aux autres organisateurs et aux coureurs */
   async setStatus(ch){Object.assign(this.o,ch,{rupd:Date.now()});this.save();await this.publishRace()},
@@ -5298,7 +5598,7 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
       if(this.m){this.m.close();this.m=null}$('#orgNet').textContent='🗄';this.render();return}
     let r;try{r=await unseal(this.key,pl)}catch(e){return}if(!r)return;this.raceSeen=true;clearTimeout(this.rsT);
     const ru=r.upd||0,lu=o.rupd||0;
-    if(ru>lu){const was=o.status;Object.assign(o,{status:r.status,startAt:r.startAt,rupd:ru});if(!o.oh&&r.oh)o.oh=r.oh;this.save();
+    if(ru>lu){const was=o.status;Object.assign(o,{status:r.status,startAt:r.startAt,rupd:ru,src:r.src});if(!o.oh&&r.oh)o.oh=r.oh;this.save();
       if(was!==r.status){const who=r.by?` par ${r.by}`:'';toast(r.status==='started'?`🏁 Départ lancé${who}`:r.status==='closed'?(o.kind==='train'?`Séance terminée${who}`:`Course close${who}`):'Statut mis à jour'+who);if(r.status==='started'){Snd.fanfare();vib([300,100,300])}}
       this.render();return}
     const k=x=>JSON.stringify([x.status,x.startAt||null,x.oh||null,x.upd||0]);
@@ -5307,12 +5607,14 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
   presence(){if(!this.m||!this.m.connected||!this.key||this.o.status==='deleted')return;this.lastPres=Date.now();
     seal(this.key,{v:1,type:'o',oid:this.o.oid,name:this.o.oname,t:Date.now()}).then(b=>{if(this.m)this.m.publish(this.base+'/o/'+this.o.oid,b,true)})},
   onRunner(st){
-    const prev=this.runners[st.pid];if(prev&&prev.upd>st.upd)return;
+    const prev=this.runners[st.pid],ord=x=>x.k||x.upd||0;
+    /* k : heure brute du téléphone, sert seulement à écarter un état plus ancien arrivé après coup */
+    if(prev&&ord(prev)>ord(st)&&ord(prev)-ord(st)<60000)return;
     this.runners[st.pid]=st;
     if(st.pos){const tr=this.trails[st.pid]||(this.trails[st.pid]=[]),l=tr[tr.length-1];if(!l||l[2]!==st.pos.t){tr.push([st.pos.lat,st.pos.lon,st.pos.t]);if(tr.length>400)tr.shift()}}
     if(this.isTrain()&&!this.fitted&&st.pos&&this.map){this.fitted=true;this.map.setView([st.pos.lat,st.pos.lon],Math.max(this.map.getZoom(),16))}
     this.events(st);
-    this.saveSoon();if(current==='org')this.render();
+    this.saveSoon();this.renderSoon();
   },
   /* arrêt manuel par le coureur, alerte SOS : signalés une seule fois */
   events(st){
@@ -5323,10 +5625,11 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
         const txt=st.status==='abandoned'?`✖ ${nm} a abandonné`:st.status==='stopped'?`⏹ ${nm} a arrêté son suivi`:`🏁 ${nm} a terminé son parcours manuellement`;
         this.addSys('end-'+st.pid+'-'+t,t,txt);
         if(now-t<180000){Snd.warn();vib([300,120,300]);toast(txt,true)}}}
+    if(st.back&&this.ev[st.pid+':back']!==st.back){this.ev[st.pid+':back']=st.back;const txt=`✔ ${nm} est bien rentré(e)`;this.addSys('back-'+st.pid+'-'+st.back,st.back,txt);if(now-st.back<600000){Snd.ok();toast(txt)}}
     if(st.sos&&now-st.sos<SOS_MS)this.sosAlert(st.pid,st.sos,nm);
   },
   sosAlert(pid,t,nm){const key=pid+':sos';if(this.ev[key]>=t)return;this.ev[key]=t;
-    if(Date.now()-t<SOS_MS){Snd.unlock();Snd.sos();vib([600,200,600,200,900]);toast(`🆘 ${nm} demande de l'aide !`,true);notifyNative('🆘 '+nm,'demande de l\'aide');this.saveSoon();this.render()}},
+    if(Date.now()-t<SOS_MS){this.ringSos(this.runners[pid]||{pid,name:nm});toast(`🆘 ${nm} demande de l'aide !`,true);this.saveSoon();this.render()}},
   addSys(id,t,text){if(this.omsgs.has(id))return;this.omsgs.set(id,{id,t,sys:true,text});this.renderChat()},
   color(pid){let h=0;for(const ch of pid)h=(h*31+ch.charCodeAt(0))>>>0;return PALETTE[h%PALETTE.length]},
   ptById(id){return this.o.course.points.find(p=>p.id===id)},
@@ -5336,10 +5639,10 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
     const vis=(st.visited||[]).map(v=>Object.assign({},v,{p:pts.find(p=>p.id===v.id)})).filter(v=>v.p);
     const done=vis.filter(v=>v.p.type==='control').length,last=vis[vis.length-1];
     const el=st.startAt?((st.finishAt||now)-st.startAt):null;
-    const tr=this.trails[st.pid]||[],age=st.upd?now-st.upd:Infinity;
-    let immobile=false;if(st.status==='running'&&tr.length>2){const recent=tr.filter(q=>now-q[2]<300000);if(recent.length>2&&now-recent[0][2]>240000){const c0={lat:recent[0][0],lon:recent[0][1]};immobile=recent.every(q=>dist(c0,{lat:q[0],lon:q[1]})<25)}}
+    const tr=this.trails[st.pid]||[],age=this.age(st,now);
+    let immobile=false;if((st.status==='running'||(st.ret&&!st.back))&&tr.length>2){const recent=tr.filter(q=>now-q[2]<300000);if(recent.length>2&&now-recent[0][2]>240000){const c0={lat:recent[0][0],lon:recent[0][1]};immobile=recent.every(q=>dist(c0,{lat:q[0],lon:q[1]})<25)}}
     const mv=this.moveInfo(st,el,age);
-    return{done,n:ctrls.length,last,el,age,stale:age>90000&&(st.status==='running'||st.status==='waiting'),immobile,missing:ctrls.length-done,manual:vis.some(v=>v.m==='manual'),dist:mv.dist,spd:mv.spd,speed:mv.avg};
+    return{done,n:ctrls.length,last,el,age,stale:age>90000&&(st.status==='running'||st.status==='waiting'||(!!st.ret&&!st.back)),immobile,missing:ctrls.length-done,manual:vis.some(v=>v.m==='manual'),dist:mv.dist,spd:mv.spd,speed:mv.avg};
   },
   /* distance depuis le départ, vitesse instantanée et moyenne (les anciennes versions n'envoient pas la distance : calculée sur la trace) */
   moveInfo(st,el,age){
@@ -5355,19 +5658,22 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
     return a&&b&&b[2]-a[2]>3000&&now-b[2]<45000?dist({lat:a[0],lon:a[1]},{lat:b[0],lon:b[1]})/((b[2]-a[2])/1000):null;
   },
   trainInfo(st){
-    const now=Date.now(),age=st.upd?now-st.upd:Infinity,stale=age>90000&&st.status==='running';
+    const now=Date.now(),age=this.age(st,now),stale=age>90000&&st.status==='running';
     const end=st.finishAt||(stale?st.upd:now),el=st.startAt?Math.max(0,end-st.startAt):null,ft=this.fullTrack(st.pid);
     const d=Math.max(st.dist||0,trackDist(ft)),tr=this.trails[st.pid]||[];
     let immobile=false;if(st.status==='running'){const recent=tr.filter(q=>now-q[2]<300000);if(recent.length>2&&now-recent[0][2]>240000){const c0={lat:recent[0][0],lon:recent[0][1]};immobile=recent.every(q=>dist(c0,{lat:q[0],lon:q[1]})<25)}}
     return{train:true,el,dist:d,speed:el>30000&&d>0?d/(el/1000):null,spd:this.curSpeed(st,age),age,stale,immobile,n:ft.length,done:0,missing:0,last:null,manual:false};
   },
   mvTxt(i){return`📏 ${fmtDist(i.dist||0)}${i.spd!=null?(i.spd<0.3?' · ⏸ à l\'arrêt':` · ⚡ ${kmh(i.spd)}`):''}${i.speed?` · moy. ${kmh(i.speed)}`:''}`},
+  /* ancienneté des nouvelles : heure de réception, sinon heure d'envoi (état gardé par le relais) */
+  age(st,now){return st.rx?now-st.rx:st.upd?now-st.upd:Infinity},
   sosOn(st){return!!(st.sos&&Date.now()-st.sos<SOS_MS)},
-  ackOf(pid,t){let a=null;this.omsgs.forEach(m=>{if(m.role==='o'&&m.k==='ack'&&m.to===pid&&m.t>=t)a=m.name});return a},
-  sosTag(st){if(!this.sosOn(st))return'';const a=this.ackOf(st.pid,st.sos);return`<span class="al sos">🆘 demande d'aide à ${hm(st.sos)}${a?' · '+esc(a)+' s\'en occupe':''}</span>`},
+  /* réponse d'un organisateur à cette demande : par son repère (si), sinon par l'heure (versions précédentes) */
+  ackOf(st){let a=null;this.omsgs.forEach(m=>{if(m.role==='o'&&m.k==='ack'&&m.to===st.pid&&(m.re&&st.si?m.re===st.si:m.t>=st.sos))a=m.name});return a},
+  sosTag(st){if(!this.sosOn(st))return'';const a=this.ackOf(st);return`<span class="al sos">🆘 demande d'aide à ${hm(st.sos)}${a?' · '+esc(a)+' s\'en occupe':''}</span>`},
   renderSos(){
     const el=$('#orgSos');if(!el)return;const list=Object.values(this.runners).filter(st=>this.sosOn(st));
-    const h=list.map(st=>{const a=this.ackOf(st.pid,st.sos);return`<div class="sosrow"><span><b>🆘 ${esc(st.name)}</b> demande de l'aide (${hm(st.sos)})${a?` · ✔ ${esc(a)} s'en occupe`:''}</span>
+    const h=list.map(st=>{const a=this.ackOf(st);return`<div class="sosrow"><span><b>🆘 ${esc(st.name)}</b> demande de l'aide (${hm(st.sos)})${a?` · ✔ ${esc(a)} s'en occupe`:''}</span>
       <span class="sosbtns"><button type="button" class="mini" data-sosgo="${st.pid}">📍 Voir</button>${a?'':`<button type="button" class="mini primary" data-sosack="${st.pid}">✔ J'arrive</button>`}<button type="button" class="mini" data-soschat="${st.pid}">💬</button></span></div>`}).join('');
     if(h!==this._sosH){this._sosH=h;el.innerHTML=h}el.hidden=!list.length;
   },
@@ -5384,8 +5690,9 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
   },
   stLabel(st,i){
     if(this.isTrain())return st.status==='running'?'📍 suivi actif':st.status==='stopped'?'⏹ arrêté par le pratiquant':'⏹ séance terminée';
-    if(st.status==='waiting')return'⏳ en attente';if(st.status==='abandoned')return'✖ abandon';if(st.status==='closed')return'⏹ arrêtée par l\'organisation';
-    if(st.status==='finished')return st.endBy==='runner'?'🏁 terminé (manuel)':'🏁 arrivé';return'🏃 en course';
+    const bk=st.back?` · ✔ rentré(e) à ${hm(st.back)}`:st.ret?' · 🚶 sur le retour':'';
+    if(st.status==='waiting')return'⏳ en attente';if(st.status==='abandoned')return'✖ abandon'+bk;if(st.status==='closed')return'⏹ arrêtée par l\'organisation';
+    if(st.status==='finished')return st.endBy==='runner'?'🏁 terminé (manuel)'+bk:'🏁 arrivé';return'🏃 en course';
   },
   render(){
     const o=this.o;if(!o||Replay.on)return;
@@ -5396,34 +5703,39 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
     if(this.isTrain()){this.renderTrain();return}
     const sc=o.course.mode==='score',rk=this.ranking(),now=Date.now();
     const cnt={running:0,finished:0,waiting:0};rk.forEach(r=>{if(cnt[r.st.status]!=null)cnt[r.st.status]++});
-    const raceEl=o.startAt?now-o.startAt:null;
-    $('#orgCount').innerHTML=`<b>${rk.length}</b> coureur${rk.length>1?'s':''} · ${cnt.running} en course · ${cnt.finished} arrivé${cnt.finished>1?'s':''} · ${cnt.waiting} en attente${raceEl!=null&&o.status==='started'?` · ⏱ ${fmtTime(raceEl)}`:''}`;
-    $('#orgList').innerHTML=rk.length?rk.map(({st,i},k)=>{
+    const raceEl=o.startAt?now-o.startAt:null,nret=rk.filter(r=>r.st.ret&&!r.st.back).length;
+    $('#orgCount').innerHTML=`<b>${rk.length}</b> coureur${rk.length>1?'s':''} · ${cnt.running} en course · ${cnt.finished} arrivé${cnt.finished>1?'s':''} · ${cnt.waiting} en attente${nret?` · 🚶 ${nret} sur le retour`:''}${raceEl!=null&&o.status==='started'?` · ⏱ ${fmtTime(raceEl)}`:''}`;
+    syncRows($('#orgList'),rk.map(({st,i},k)=>{
       const col=this.color(st.pid),lastTxt=i.last?(i.last.p.type==='finish'?'arrivée':i.last.p.type==='start'?'départ':'poste '+shortLabel(o.course.points,o.course.points.indexOf(i.last.p)))+' à '+fmtTime(i.last.el):'—';
       const alerts=this.sosTag(st)+(i.stale?`<span class="al">📡 sans nouvelles depuis ${fmtTime(i.age)}</span>`:'')+(i.immobile?'<span class="al">⚠ immobile depuis 4 min</span>':'')+(i.manual?'<span class="al soft">validation manuelle</span>':'');
-      return`<li><button type="button" class="runner${this.focus===st.pid?' sel':''}" data-pid="${st.pid}"><span class="dot" style="background:${col}">${k+1}</span><span class="rn"><b>${esc(st.name)}</b><small>${this.stLabel(st,i)} · ${sc?`${st.net||0} pts · `:''}${i.done}/${i.n} postes · dernier : ${lastTxt}</small>${st.status!=='waiting'?`<small class="mv">${this.mvTxt(i)}</small>`:''}${alerts?`<small>${alerts}</small>`:''}</span><span class="rt">${i.el!=null?fmtTime(i.el):'—'}<small>${st.bat!=null?'🔋'+st.bat+'%':''}${st.app==='android'?' 🤖':''}${profIcon(st)}</small></span></button></li>`}).join('')
-      :`<li class="hint">Personne n'a encore rejoint la course. Montre le QR code ou donne le code <b>${fmtCode(o.code)}</b>.</li>`;
+      return{k:st.pid,cls:'runner'+(this.focus===st.pid?' sel':''),h:`<span class="dot" style="background:${col}">${k+1}</span><span class="rn"><b>${esc(st.name)}</b><small>${this.stLabel(st,i)} · ${sc?`${st.net||0} pts · `:''}${i.done}/${i.n} postes · dernier : ${lastTxt}</small>${st.status!=='waiting'?`<small class="mv">${this.mvTxt(i)}</small>`:''}${alerts?`<small>${alerts}</small>`:''}</span><span class="rt">${i.el!=null?fmtTime(i.el):'—'}<small>${st.bat!=null?'🔋'+st.bat+'%':''}${st.app==='android'?' 🤖':''}${profIcon(st)}</small></span>`}}),
+      `<li class="hint">Personne n'a encore rejoint la course. Montre le QR code ou donne le code <b>${fmtCode(o.code)}</b>.</li>`);
     this.drawRunners();
   },
   renderTrain(){
     const o=this.o,rk=this.ranking(),act=rk.filter(r=>r.st.status==='running').length,ses=o.startAt?Date.now()-o.startAt:null;
     $('#orgCount').innerHTML=`<b>${rk.length}</b> pratiquant${rk.length>1?'s':''} · ${act} suivi${act>1?'s':''} actif${act>1?'s':''}${ses!=null&&o.status==='open'?` · séance depuis ${fmtTime(ses)}`:''}`;
-    $('#orgList').innerHTML=rk.length?rk.map(({st,i})=>{
+    syncRows($('#orgList'),rk.map(({st,i})=>{
       const col=this.color(st.pid),ini=st.name.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
       const alerts=this.sosTag(st)+(i.stale?`<span class="al">📡 sans nouvelles depuis ${fmtTime(i.age)}</span>`:'')+(i.immobile?'<span class="al">⚠ immobile depuis 4 min</span>':'');
-      return`<li><button type="button" class="runner${this.focus===st.pid?' sel':''}" data-pid="${st.pid}"><span class="dot" style="background:${col}">${esc(ini)}</span><span class="rn"><b>${esc(st.name)}</b><small>${this.stLabel(st,i)}</small><small class="mv">${this.mvTxt(i)}</small>${alerts?`<small>${alerts}</small>`:''}</span><span class="rt">${i.el!=null?fmtTime(i.el):'—'}<small>${st.bat!=null?'🔋'+st.bat+'%':''}${st.app==='android'?' 🤖':''}${profIcon(st)}</small></span></button></li>`}).join('')
-      :`<li class="hint">Personne n'a encore rejoint la séance. Montre le QR code ou donne le code <b>${fmtCode(o.code)}</b>.</li>`;
+      return{k:st.pid,cls:'runner'+(this.focus===st.pid?' sel':''),h:`<span class="dot" style="background:${col}">${esc(ini)}</span><span class="rn"><b>${esc(st.name)}</b><small>${this.stLabel(st,i)}</small><small class="mv">${this.mvTxt(i)}</small>${alerts?`<small>${alerts}</small>`:''}</span><span class="rt">${i.el!=null?fmtTime(i.el):'—'}<small>${st.bat!=null?'🔋'+st.bat+'%':''}${st.app==='android'?' 🤖':''}${profIcon(st)}</small></span>`}}),
+      `<li class="hint">Personne n'a encore rejoint la séance. Montre le QR code ou donne le code <b>${fmtCode(o.code)}</b>.</li>`);
     this.drawRunners();
   },
+  /* marqueurs et traces conservés d'un rendu à l'autre : seul ce qui a changé est redessiné */
   drawRunners(){
-    this.runLay.clearLayers();const now=Date.now();
+    const seen=new Set();
     Object.values(this.runners).forEach(st=>{
-      if(!st.pos)return;const col=this.color(st.pid),i=this.info(st),tr=this.fullTrack(st.pid);
-      if(tr.length>1)L.polyline(tr.map(q=>[q[0],q[1]]),{color:col,weight:3,opacity:.6,interactive:false}).addTo(this.runLay);
-      const ini=st.name.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
-      L.marker([st.pos.lat,st.pos.lon],{icon:L.divIcon({className:'rmk'+(i.stale?' stale':'')+(i.immobile?' alert':'')+(this.sosOn(st)?' sos':'')+(this.focus===st.pid?' sel':''),html:`<span style="background:${col}">${esc(ini)}</span><em>${esc(st.name)}</em>`,iconSize:[34,34],iconAnchor:[17,17]}),zIndexOffset:this.focus===st.pid?3000:1000})
-        .on('click',()=>this.select(st.pid)).addTo(this.runLay);
+      if(!st.pos)return;seen.add(st.pid);const col=this.color(st.pid),i=this.info(st),tr=this.fullTrack(st.pid),e=this.mk[st.pid]||(this.mk[st.pid]={});
+      if(tr.length>1&&e.tr!==tr){e.tr=tr;const ll=tr.map(q=>[q[0],q[1]]);if(e.line)e.line.setLatLngs(ll);else e.line=L.polyline(ll,{color:col,weight:3,opacity:.6,interactive:false}).addTo(this.runLay)}
+      const ini=st.name.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase(),cls='rmk'+(i.stale?' stale':'')+(i.immobile?' alert':'')+(this.sosOn(st)?' sos':'')+(this.focus===st.pid?' sel':''),k=cls+'|'+st.name;
+      if(!e.m){e.m=L.marker([st.pos.lat,st.pos.lon],{title:st.name,zIndexOffset:1000}).on('click',()=>this.select(st.pid));e.k=null}
+      else if(e.la!==st.pos.lat||e.lo!==st.pos.lon)e.m.setLatLng([st.pos.lat,st.pos.lon]);
+      e.la=st.pos.lat;e.lo=st.pos.lon;
+      if(e.k!==k){e.k=k;e.m.setIcon(L.divIcon({className:cls,html:`<span style="background:${col}">${esc(ini)}</span><em>${esc(st.name)}</em>`,iconSize:[34,34],iconAnchor:[17,17]}));e.m.setZIndexOffset(this.focus===st.pid?3000:1000)}
+      if(!this.runLay.hasLayer(e.m))e.m.addTo(this.runLay);
     });
+    Object.keys(this.mk).forEach(pid=>{if(!seen.has(pid)){const e=this.mk[pid];[e.m,e.line].forEach(x=>{if(x)this.runLay.removeLayer(x)});delete this.mk[pid]}});
   },
   select(pid){
     this.focus=this.focus===pid?null:pid;const st=this.runners[pid];
@@ -5462,13 +5774,14 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
   async launch(){
     const n=Object.values(this.runners).filter(r=>r.status==='waiting').length;
     const v=await modal({title:'Lancer le départ ?',body:`<p>${n} coureur${n>1?'s':''} en attente. Tous les chronos démarrent maintenant.</p>`,buttons:[{label:'▶ Lancer',value:true,primary:true},{label:'Annuler',value:false}]});
-    if(!v)return;await this.setStatus({status:'started',startAt:Date.now()});Snd.fanfare();vib([300,100,300]);toast('🏁 Départ lancé !');this.render();
+    if(!v)return;await this.setStatus({status:'started',startAt:Date.now(),src:this.o.oid});Snd.fanfare();vib([300,100,300]);toast('🏁 Départ lancé !');this.render();
   },
   async close(){
-    const tr=this.isTrain();
-    const v=await modal(tr?{title:'Terminer la séance ?',body:'<p>Le suivi s\'arrête sur tous les téléphones. Le bilan et le replay restent disponibles.</p>',buttons:[{label:'⏹ Terminer',value:true,danger:true},{label:'Annuler',value:false}]}
-      :{title:'Clore la course ?',body:'<p>Les coureurs encore en course sont arrêtés et leurs temps enregistrés.</p>',buttons:[{label:'🏁 Clore',value:true,danger:true},{label:'Annuler',value:false}]});
-    if(!v)return;await this.setStatus({status:'closed'});toast(tr?'Séance terminée':'Course close');setTimeout(()=>{if(this.o)this.saveData()},6000);this.render();
+    const tr=this.isTrain(),rs=Object.values(this.runners),nr=rs.filter(st=>st.status==='running').length,nb=rs.filter(st=>st.ret&&!st.back).length;
+    const warn=nr||nb?`<p class="warnbox">⚠ ${[nr?`${nr} ${tr?'suivi':'coureur'}${nr>1?'s':''} encore ${tr?'actif':'en course'}${tr&&nr>1?'s':''}`:'',nb?`${nb} personne${nb>1?'s':''} sur le retour`:''].filter(Boolean).join(' et ')} : tu ne recevras plus leur position, leurs messages ni leurs SOS.</p>`:'';
+    const v=await modal(tr?{title:'Terminer la séance ?',body:'<p>Le suivi s\'arrête sur tous les téléphones. Le bilan et le replay restent disponibles.</p>'+warn,buttons:[{label:'⏹ Terminer',value:true,danger:true},{label:'Annuler',value:false}]}
+      :{title:'Clore la course ?',body:'<p>Les coureurs encore en course sont arrêtés et leurs temps enregistrés.</p>'+warn,buttons:[{label:'🏁 Clore',value:true,danger:true},{label:'Annuler',value:false}]});
+    if(!v)return;await this.setStatus({status:'closed'});toast(tr?'Séance terminée':'Course close');setTimeout(()=>{if(this.o)this.saveData()},6000);const o=this.o;setTimeout(()=>{if(this.o===o&&o.status==='closed')Bg.stop()},120000);this.render();
   },
   showQR(){
     const o=this.o,url=joinURL(o.code),q=qrcode(0,'M');q.addData(url);q.make();
@@ -5539,12 +5852,14 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
   notify(m,org){Snd.unlock();Snd.msg();vib([80,60,80]);toast(`💬 ${m.name||'?'}${org?' (orga)':''} : ${m.text}`);notifyNative('💬 '+(m.name||''),m.text)},
   sendMsg(to,text,q){
     text=String(text||'').trim().slice(0,400);if(!text||!this.o||this.o.status==='deleted')return false;
-    const st=this.runners[to],m={id:uid(),t:Date.now(),from:this.o.oid,name:this.o.oname,role:'o',to,toName:to==='all'?'tous':to==='org'?'organisateurs':st?st.name:'',text};
-    if(q)m.k=q.k;
+    const st=this.runners[to],m={id:uid(),t:Date.now(),from:this.o.oid,name:this.o.oname,role:'o',to,toName:to==='all'?'tous':to==='org'?'organisateurs':st?st.name:'',text,ok:false};
+    if(q)m.k=q.k;if(m.k==='ack'&&st&&st.sos&&st.si)m.re=st.si;
     this.myMsgs.push(m);if(this.myMsgs.length>40)this.myMsgs.shift();this.omsgs.set(m.id,m);
-    this.publishMsgs();this.saveSoon();this.renderChat();if(current==='org')this.render();return true;
+    this.publishMsgs();this.saveSoon();this.renderChat();if(current==='org')this.render();return m;
   },
-  publishMsgs(){if(!this.m||!this.key)return;seal(this.key,{v:1,type:'mo',oid:this.o.oid,list:this.myMsgs.slice(-40)}).then(b=>{if(this.m)this.m.publish(this.base+'/mo/'+this.o.oid,b,true)})},
+  report(m,ok,late){watchSend(m,()=>!!(this.m&&this.m.connected),()=>toast(ok||'✓ Message envoyé'),()=>toast(late||'⏳ Pas de réseau : le message partira dès que possible.',true));return m},
+  publishMsgs(){if(!this.m||!this.key)return;const l=this.myMsgs.slice(-40);
+    seal(this.key,{v:1,type:'mo',oid:this.o.oid,list:l.map(m=>{const y=Object.assign({},m);delete y.ok;return y})}).then(b=>{if(this.m)this.m.publish(this.base+'/mo/'+this.o.oid,b,true,()=>{let ch=false;l.forEach(m=>{if(m.ok===false){m.ok=true;ch=true}});if(ch)this.renderChat()})})},
   unread(){let n=0;const me=this.o&&this.o.oid;this.omsgs.forEach(m=>{if(m.from!==me&&(m.rt||0)>this.lastRead)n++});return n},
   badge(){const n=this.o?this.unread():0,b=$('#orgMsgBadge');if(b){b.textContent=n?String(n):'';b.hidden=!n}},
   openChat(to){
@@ -5559,8 +5874,8 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
     box.querySelector('#omList').addEventListener('click',e=>{const g=e.target.closest('[data-goto]');if(!g)return;const[a,b]=g.dataset.goto.split(',').map(Number);Sheet.hide();this.pin(a,b)});
     this.renderChat();if(del)return;
     const sel=box.querySelector('#omTo');sel.value=this.runners[this.chatTo]||this.chatTo==='org'?this.chatTo:'all';sel.onchange=()=>{this.chatTo=sel.value};
-    box.querySelector('.chatquick').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(!b)return;const q=QUICK_O[+b.dataset.q];if(this.sendMsg(sel.value,q.t,q)){vib(40);toast('Message envoyé')}});
-    box.querySelector('#omForm').addEventListener('submit',e=>{e.preventDefault();const i=box.querySelector('#omIn');if(this.sendMsg(sel.value,i.value))i.value=''});
+    box.querySelector('.chatquick').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(!b)return;const q=QUICK_O[+b.dataset.q];const m=this.sendMsg(sel.value,q.t,q);if(m){vib(40);this.report(m)}});
+    box.querySelector('#omForm').addEventListener('submit',e=>{e.preventDefault();const i=box.querySelector('#omIn');const m=this.sendMsg(sel.value,i.value);if(m){i.value='';this.report(m)}});
   },
   renderChat(){
     if(!this.chatBox)return;const l=this.chatBox.querySelector('#omList');if(!l)return;
@@ -5569,7 +5884,7 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
   },
   pin(lat,lon){if(this.pinM)this.pinM.remove();this.map.setView([lat,lon],Math.max(this.map.getZoom(),17));
     this.pinM=L.circleMarker([lat,lon],{radius:16,color:'#D00000',weight:4,fillOpacity:.15}).addTo(this.map);clearTimeout(this.pinT);this.pinT=setTimeout(()=>{if(this.pinM){this.pinM.remove();this.pinM=null}},60000)},
-  ackSos(pid){const st=this.runners[pid];if(!st)return;const q=QUICK_O[0];if(this.sendMsg(pid,q.t,q)){toast(`✔ ${st.name} est prévenu(e) que tu arrives`);this.render()}},
+  ackSos(pid){const st=this.runners[pid];if(!st)return;const q=QUICK_O[0];const m=this.sendMsg(pid,q.t,q);if(m){this.report(m,`✔ Réponse envoyée à ${st.name}`,`⏳ Pas de réseau : ${st.name} n'est pas encore prévenu(e).`);this.render()}},
   /* ---------- co-organisateurs ---------- */
   showOrgs(){
     const o=this.o,now=Date.now(),ago=t=>now-t<90000?'actif':now-t<3600000?`vu il y a ${Math.round((now-t)/60000)} min`:'vu à '+hm(t);
@@ -5634,7 +5949,7 @@ const Replay={on:false,T:0,t0:0,t1:0,playing:false,lay:null,data:[],hidden:new S
     let t0=Infinity,t1=0;data.forEach(d=>{t0=Math.min(t0,d.tr[0][2]);t1=Math.max(t1,d.tr[d.tr.length-1][2])});
     if(o.startAt&&o.startAt-30000>t0&&o.startAt<t1)t0=o.startAt-30000;
     Object.assign(this,{data,t0,t1,T:t0,on:true,playing:false});this.hidden=new Set();
-    if(!this.lay)this.lay=L.layerGroup().addTo(Org.map);Org.runLay.clearLayers();
+    if(!this.lay)this.lay=L.layerGroup().addTo(Org.map);Org.clearRun();
     $('#orgReplay').hidden=false;$('#orgLive').hidden=true;$('#orgbarLive').hidden=true;
     this.legend();this.draw();
     const b=L.latLngBounds([]);data.forEach(d=>d.tr.forEach(q=>b.extend([q[0],q[1]])));if(o.course)o.course.points.forEach(p=>b.extend([p.lat,p.lon]));
@@ -5714,7 +6029,9 @@ if(NATIVE&&P.app){try{P.app.addListener('appUrlOpen',e=>{const u=e&&e.url,g=orga
     if(v){Create.draft=dr;Create.open()}
   }
 })();
-window.ShadowCO={PMsg,OrgJoin,LayerPick,SpeedMeter,orgHash,orgaURL,QUICK_P,QUICK_O,PrintMap,GPS,Run,Org,Replay,Follow,TrainSetup,trackDist,appIntent,encTrack,decTrack,Join,RaceLink,Mqtt,deriveRace,seal,unseal,newCode,normCode,validCode,fmtCode,parseGPX,courseToGPX,Lib,Results,get courses(){return courses},settings:()=>settings,store,K};
+setTimeout(()=>{Retour.resume();Outbox.flush()},1500);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){Mqtt.all.forEach(m=>m.check());if(Retour.on)Retour.publish(true);if(current==='org')Org.render()}});
+window.ShadowCO={Retour,Outbox,MsgVoice,Bg,Voice,PMsg,OrgJoin,LayerPick,SpeedMeter,orgHash,orgaURL,QUICK_P,QUICK_O,PrintMap,GPS,Run,Org,Replay,Follow,TrainSetup,trackDist,appIntent,encTrack,decTrack,Join,RaceLink,Mqtt,deriveRace,seal,unseal,newCode,normCode,validCode,fmtCode,parseGPX,courseToGPX,Lib,Results,get courses(){return courses},settings:()=>settings,store,K};
 
 })();</script>
 </body>

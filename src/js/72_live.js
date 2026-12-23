@@ -3,6 +3,7 @@
    m/<pid>   derniers messages d'un coureur ou pratiquant (retenus)
    mo/<oid>  derniers messages d'un organisateur (retenus)
    o/<oid>   présence d'un organisateur (nom, dernière activité)
+   Un message n'est annoncé « envoyé » qu'après confirmation du relais (m.ok).
    Les coureurs écrivent aux organisateurs ; les organisateurs écrivent à tous ou à une personne. */
 const QUICK_P=[{k:'ok',t:'👍 Tout va bien'},{k:'lost',t:'🧭 Je suis perdu(e)'},{k:'late',t:'⏳ Je vais être en retard'},
   {k:'stop',t:'↩ J\'arrête, je rentre'},{k:'pos',t:'📍 Ma position',pos:true},{k:'sos',t:'🆘 Besoin d\'aide',pos:true}];
@@ -12,11 +13,10 @@ const hm=t=>new Date(t).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-dig
 const kmh=v=>v==null||!isFinite(v)?'—':(v*3.6).toFixed(1).replace('.',',')+' km/h';
 if(!Snd.sos)Snd.sos=function(){for(let i=0;i<6;i++)this.tone(i%2?660:990,0.22,{at:i*0.25,vol:0.55,type:'square'})};
 if(!Snd.msg)Snd.msg=function(){this.tone(880,0.09,{vol:0.35,type:'triangle'});this.tone(1175,0.12,{at:0.1,vol:0.35,type:'triangle'})};
-function notifyNative(title,body){
+function notifyNative(title,body,ch='msg'){
   if(!NATIVE||document.visibilityState!=='hidden'||!P.notif)return;
-  try{P.notif.schedule({notifications:[{id:Math.floor(Math.random()*2e9),title,body,smallIcon:APP.icon||'ic_stat_shadowco'}]}).catch(()=>{})}catch(e){}
+  Bg.channels().then(()=>P.notif.schedule({notifications:[{id:Math.floor(Math.random()*2e9),title,body,channelId:ch,smallIcon:APP.icon||'ic_stat_shadowco'}]})).catch(()=>{});
 }
-function speakMsg(text){try{Voice.say(text)}catch(e){}}
 
 /* vitesse instantanée : distance parcourue sur les 15 à 20 dernières secondes */
 function SpeedMeter(){this.pts=[]}
@@ -39,18 +39,18 @@ function chatItems(arr,me,colorOf,mode){
     if(m.sys)return sep+`<li class="sys">${esc(m.text)} · ${hm(m.t)}</li>`;
     const mine=m.from===me,org=m.role==='o',col=mine?'#00B4D8':org?'#222':colorOf(m.from);
     const to=mode==='org'&&org?` <span class="muted">→ ${m.to==='all'?'tous':esc(m.toName||'')}</span>`:mode==='p'&&org&&m.to!=='all'?' <span class="muted">(pour toi)</span>':'';
-    return sep+`<li class="msg${mine?' mine':''}${m.k==='sos'?' sos':''}"><div class="mh"><span class="dot" style="background:${col}">${esc(initials(m.name))}</span><b>${mine?'Moi':esc(m.name)}${org?' <span class="tag">orga</span>':''}</b>${to}<time>${hm(m.t)}</time></div>
+    return sep+`<li class="msg${mine?' mine':''}${m.k==='sos'?' sos':''}"><div class="mh"><span class="dot" style="background:${col}">${esc(initials(m.name))}</span><b>${mine?'Moi':esc(m.name)}${org?' <span class="tag">orga</span>':''}</b>${to}<time>${hm(m.t)}${mine?m.ok===false?' · <span class="wait">⏳ pas encore envoyé</span>':m.ok?' ✓':'':''}</time></div>
       <p>${esc(m.text)}</p>${m.pos?`<p class="hint">📍 ${m.pos.lat.toFixed(5)}, ${m.pos.lon.toFixed(5)}${mode==='org'?` <button type="button" class="mini" data-goto="${m.pos.lat},${m.pos.lon}">Voir sur la carte</button>`:''}</p>`:''}</li>`}).join('')
     :`<li class="hint">${mode==='org'?'Pas encore de message. Les coureurs peuvent t\'écrire ; tu peux écrire à tous ou à une personne.':'Pas encore de message. Écris aux organisateurs ou utilise un message rapide.'}</li>`;
 }
 const initials=n=>String(n||'?').split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
 
 /* ---------- côté coureur / pratiquant ---------- */
-const PMsg={on:false,link:null,pid:null,name:'',msgs:new Map(),my:[],lastRead:0,sos:null,ackT:0,onChange:null,box:null,
+const PMsg={on:false,link:null,pid:null,name:'',msgs:new Map(),my:[],lastRead:0,sos:null,ackT:0,onChange:null,box:null,late:false,
   start(o){
     this.on=true;this.link=o.link||null;this.pid=o.pid;this.name=o.name||'';this.onChange=o.onChange||null;
     const s=o.saved||{};this.msgs=new Map();this.my=s.my||[];this.lastRead=s.lastRead||Date.now();this.sos=s.sos||null;this.ackT=s.ackT||0;
-    (s.msgs||[]).forEach(m=>this.msgs.set(m.id,m));this.my.forEach(m=>this.msgs.set(m.id,m));this.syncT=Date.now();
+    (s.msgs||[]).forEach(m=>this.msgs.set(m.id,m));this.my.forEach(m=>this.msgs.set(m.id,m));this.syncT=Date.now();this.late=false;
     if(this.link)this.attach(this.link);
     if(NATIVE&&P.notif)(async()=>{try{const s=await P.notif.checkPermissions();if(s.display!=='granted')await P.notif.requestPermissions()}catch(e){}})();
     this.badge();
@@ -64,7 +64,7 @@ const PMsg={on:false,link:null,pid:null,name:'',msgs:new Map(),my:[],lastRead:0,
     (list||[]).forEach(m=>{
       if(!m||!m.id||(m.to!=='all'&&m.to!==this.pid)||this.msgs.has(m.id))return;
       m=Object.assign({},m,{rt:Date.now()});this.msgs.set(m.id,m);ch=true;
-      if(m.k==='ack'&&m.to===this.pid)this.ackT=Math.max(this.ackT,m.t);
+      if(m.k==='ack'&&m.to===this.pid)this.ackT=Math.max(this.ackT,m.re&&m.re===this.sos?m.re+1:m.t);
       if(m.t>this.syncT-20000)this.notify(m);
     });
     if(ch){this.render();this.badge();if(this.onChange)this.onChange(false)}
@@ -72,35 +72,49 @@ const PMsg={on:false,link:null,pid:null,name:'',msgs:new Map(),my:[],lastRead:0,
   notify(m){
     Snd.msg();vib([80,60,80]);
     const who=m.name||'Organisateur',spk=who==='Organisateur'?'l\'organisation':who;toast('💬 '+who+' : '+m.text);
-    speakMsg(`Message de ${spk} : ${m.text.replace(/^[^\wÀ-ÿ]+/,'')}`);
+    MsgVoice.say(`Message de ${spk} : ${m.text.replace(/^[^\wÀ-ÿ]+/,'')}`);
     notifyNative('💬 '+who,m.text);
   },
   send(text,q){
     text=String(text||'').trim().slice(0,400);if(!text||!this.on)return false;
-    const f=GPS.last,m={id:uid(),t:Date.now(),from:this.pid,name:this.name||'Coureur',role:'p',to:'org',text};
+    const f=GPS.last,m={id:uid(),t:Date.now(),from:this.pid,name:this.name||'Coureur',role:'p',to:'org',text,ok:false};
     if(q){m.k=q.k;if(q.pos&&f)m.pos={lat:+f.lat.toFixed(5),lon:+f.lon.toFixed(5)}}
-    if(q&&q.k==='sos')this.sos=m.t;if(q&&q.k==='ok')this.sos=null;
+    if(q&&q.k==='sos'){this.sos=m.t;this.late=false}if(q&&q.k==='ok')this.sos=null;
     this.my.push(m);if(this.my.length>30)this.my.shift();this.msgs.set(m.id,m);
     this.publish();this.render();this.badge();if(this.onChange)this.onChange(true);
-    return true;
+    this.report(m);return true;
   },
-  publish(){if(this.link)this.link.publishMsgs(this.pid,this.my.slice(-30))},
+  /* dit la vérité sur l'envoi : parti, ou en attente de réseau */
+  report(m){
+    const sos=m.k==='sos',net=()=>!!(this.link&&this.link.connected);
+    watchSend(m,net,()=>{if(sos){if(this.sos!==m.t)return;this.late=false;this.badge();toast('🆘 Alerte envoyée aux organisateurs',true);MsgVoice.say('Alerte envoyée aux organisateurs.',false)}else toast(m.k==='ok'?'✓ Les organisateurs savent que tout va bien':'✓ Message envoyé')},
+      ()=>{if(sos){if(this.sos!==m.t)return;this.late=true;this.badge();Snd.warn();vib([400,150,400]);toast('⏳ Pas de réseau : ton alerte n\'est PAS encore partie. Urgence : appelle le 112.',true);
+          MsgVoice.say(tv('Pas de réseau. Ton alerte n\'est pas encore partie, elle partira dès que le réseau revient. En cas d\'urgence, appelle le 112.','Pas de réseau. Votre alerte n\'est pas encore partie, elle partira dès que le réseau revient. En cas d\'urgence, appelez le 112.'),false)}
+        else toast('⏳ Pas de réseau : le message partira dès que possible.',true)});
+  },
+  publish(){
+    if(!this.link)return;const l=this.my.slice(-30);
+    this.link.publishMsgs(this.pid,l,()=>{let ch=false;l.forEach(m=>{if(!m.ok){m.ok=true;ch=true}});if(ch&&this.on){this.render();this.badge();if(this.onChange)this.onChange(false)}});
+  },
+  sosSent(){const m=this.my.find(x=>x.k==='sos'&&x.t===this.sos);return!m||m.ok!==false},
   unread(){let n=0;this.msgs.forEach(m=>{if(m.from!==this.pid&&!m.sys&&(m.rt||0)>this.lastRead)n++});return n},
   badge(){
     const n=this.on?this.unread():0,s=this.on&&this.sosActive();
     document.querySelectorAll('.pmsgBadge').forEach(b=>{b.textContent=n?String(n):'';b.hidden=!n});
     document.querySelectorAll('.pmsgBtn').forEach(b=>{b.classList.toggle('sos',!!s);b.hidden=!this.on||!this.link});
-    ['runSos','fwSos'].forEach(id=>{const e=document.getElementById(id);if(!e)return;
-      e.hidden=!s;if(s){const h=`<div class="sosrow"><span>🆘 Alerte envoyée · ${this.ackT>s?'<b>reçue par l\'organisation</b>':'en attente de réponse'}</span><span class="sosbtns"><button type="button" class="mini" data-sosok>✔ Tout va bien</button><a class="mini" href="tel:112">📞 112</a></span></div>`;if(e._h!==h){e._h=h;e.innerHTML=h}}});
+    ['runSos','fwSos','retSos'].forEach(id=>{const e=document.getElementById(id);if(!e)return;
+      e.hidden=!s;if(s){const h=`<div class="sosrow"><span>${this.sosSent()?`🆘 Alerte envoyée · ${this.ackT>s?'<b>reçue par l\'organisation</b>':'en attente de réponse'}`:this.late?'⏳ <b>Alerte pas encore partie</b> : pas de réseau, envoi dès que possible':'🆘 Envoi de l\'alerte…'}</span><span class="sosbtns"><button type="button" class="mini" data-sosok>✔ Tout va bien</button><a class="mini" href="tel:112">📞 112</a></span></div>`;if(e._h!==h){e._h=h;e.innerHTML=h}}});
   },
   open(){
     if(!this.on)return;const box=this.box=document.createElement('div');box.className='chatbox';
     box.innerHTML=`<p class="hint">Tes messages ne sont lus que par les organisateurs.</p><ul class="chat" id="pmList"></ul>
+      ${MsgVoice.last&&(settings.voiceMode==='app'||settings.voiceMode==='sr')?'<button type="button" id="pmReplay">🔊 Réécouter le dernier message</button>':''}
       <div class="chatquick">${QUICK_P.map((q,i)=>`<button type="button" class="${q.k==='sos'?'danger':''}" data-q="${i}">${q.t}</button>`).join('')}</div>
       <form class="chatform" id="pmForm"><input type="text" id="pmIn" maxlength="400" placeholder="Message aux organisateurs" aria-label="Message aux organisateurs" autocomplete="off"><button type="submit" class="primary">Envoyer</button></form>`;
     Sheet.show('💬 Messages',box,()=>{this.box=null});
     box.querySelector('.chatquick').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(b)this.quick(+b.dataset.q)});
-    box.querySelector('#pmForm').addEventListener('submit',e=>{e.preventDefault();const i=box.querySelector('#pmIn');if(this.send(i.value)){i.value='';toast('Message envoyé')}});
+    box.querySelector('#pmForm').addEventListener('submit',e=>{e.preventDefault();const i=box.querySelector('#pmIn');if(this.send(i.value))i.value=''});
+    const rp=box.querySelector('#pmReplay');if(rp)rp.onclick=()=>MsgVoice.replay();
     this.lastRead=Date.now();this.render(true);this.badge();
   },
   render(force){
@@ -114,12 +128,12 @@ const PMsg={on:false,link:null,pid:null,name:'',msgs:new Map(),my:[],lastRead:0,
       const v=await modal({title:'🆘 Demander de l\'aide ?',body:'<p>Les organisateurs reçoivent une alerte avec ta position. Tu pourras indiquer ensuite que tout va bien.</p><p class="hint">En cas d\'urgence vitale, appelle le 112.</p>',buttons:[{label:'🆘 Envoyer l\'alerte',value:true,danger:true},{label:'Annuler',value:false}]});
       if(!v)return;if(!GPS.last)toast('Position GPS inconnue : l\'alerte part sans position.',true);
     }
-    if(this.send(q.t,q)){vib(40);toast(q.k==='sos'?'🆘 Alerte envoyée aux organisateurs':'Message envoyé',q.k==='sos');if(q.k==='sos'){if(this.box)Sheet.hide();speakMsg('Alerte envoyée aux organisateurs.')}}
+    if(this.send(q.t,q)){vib(40);if(q.k==='sos'&&this.box)Sheet.hide()}
   }
 };
 document.addEventListener('click',e=>{
   if(e.target.closest('.pmsgBtn')){PMsg.open();return}
-  if(e.target.closest('[data-sosok]')){PMsg.send('👍 Tout va bien',QUICK_P[0]);toast('Les organisateurs sont prévenus que tout va bien')}
+  if(e.target.closest('[data-sosok]')){PMsg.send('👍 Tout va bien',QUICK_P[0])}
 });
 
 /* ---------- rejoindre l'organisation d'une course (co-organisateur) ---------- */

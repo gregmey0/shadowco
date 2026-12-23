@@ -1,7 +1,7 @@
-const VERSION='1.5.0';
+const VERSION='1.6.0';
 const CAP=window.capacitorExports||null;
 const NATIVE=!!(window.Capacitor&&typeof window.Capacitor.isNativePlatform==='function'&&window.Capacitor.isNativePlatform());
-const P=NATIVE&&CAP?{geo:CAP.registerPlugin('BackgroundGeolocation'),tts:CAP.registerPlugin('TextToSpeech'),fs:CAP.registerPlugin('Filesystem'),share:CAP.registerPlugin('Share'),awake:CAP.registerPlugin('KeepAwake'),notif:CAP.registerPlugin('LocalNotifications'),app:CAP.registerPlugin('App')}:{};
+const P=NATIVE&&CAP?{geo:CAP.registerPlugin('BackgroundGeolocation'),tts:CAP.registerPlugin('TextToSpeech'),fs:CAP.registerPlugin('Filesystem'),share:CAP.registerPlugin('Share'),awake:CAP.registerPlugin('KeepAwake'),notif:CAP.registerPlugin('LocalNotifications'),app:CAP.registerPlugin('App'),keep:CAP.registerPlugin('KeepAlive')}:{};
 const ANDROID=/Android/i.test(navigator.userAgent);
 const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const STANDALONE=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
@@ -45,6 +45,14 @@ function shortLabel(pts,i){const p=pts[i];if(p.type==='start')return'D';if(p.typ
 function slug(s){return(String(s||'parcours').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w-]+/g,'_').replace(/_+/g,'_').replace(/^_|_$/g,'').slice(0,60))||'parcours'}
 
 /* ---------------- Interface : toast, modale ---------------- */
+/* fenêtre ouverte : le reste de l'écran est inerte (clavier et lecteur d'écran) ; à la fermeture, le focus revient où il était */
+const Focus={stack:[],
+  open(el){if(this.stack.some(s=>s.el===el))return;const prev=document.activeElement,off=[...document.body.children].filter(x=>x!==el&&!x.inert&&!['toast','live','modal'].includes(x.id)&&!/^(SCRIPT|STYLE)$/.test(x.tagName));
+    off.forEach(x=>{x.inert=true});this.stack.push({el,prev,off})},
+  close(el){const i=this.stack.findIndex(s=>s.el===el);if(i<0)return;const s=this.stack.splice(i,1)[0];
+    s.off.forEach(x=>{if(!this.stack.some(o=>o.off.includes(x)))x.inert=false});if(s.prev&&s.prev!==document.body&&s.prev.isConnected&&s.prev.offsetParent)try{s.prev.focus({preventScroll:true})}catch(e){}}
+};
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const m=$('#modal');if(m.classList.contains('show')){if(m._esc)m._esc.click();return}if(Sheet.open)Sheet.hide()});
 let toastT;
 function toast(msg,warn){const t=$('#toast');t.textContent=msg;t.className='show'+(warn?' warn':'');clearTimeout(toastT);toastT=setTimeout(()=>t.className='',warn?5000:3200)}
 function modal({title,body='',buttons=[{label:'OK',value:true,primary:true}],input=null}){
@@ -54,8 +62,8 @@ function modal({title,body='',buttons=[{label:'OK',value:true,primary:true}],inp
     if(input){inp.hidden=false;inp.value=input.value||'';inp.placeholder=input.placeholder||''}else inp.hidden=true;
     const bx=$('#modalBtns');bx.innerHTML='';
     buttons.forEach(b=>{const el=document.createElement('button');el.type='button';el.textContent=b.label;if(b.primary)el.className='primary';if(b.danger)el.className='danger';
-      el.onclick=()=>{m.classList.remove('show');res(input?{value:b.value,text:inp.value.trim()}:b.value)};bx.appendChild(el)});
-    m.classList.add('show');
+      el.onclick=()=>{m.classList.remove('show');m._esc=null;Focus.close(m);res(input?{value:b.value,text:inp.value.trim()}:b.value)};bx.appendChild(el);if(b.value===false||b.value==='c'||buttons.length===1)m._esc=el});
+    Focus.open(m);m.classList.add('show');
     setTimeout(()=>{if(input)inp.focus();else $('#modalTitle').focus()},60);
   });
 }
@@ -86,9 +94,9 @@ const Voice={v:null,log:[],
   pick(){try{const vs=speechSynthesis.getVoices().filter(v=>/^fr/i.test(v.lang));this.v=vs.find(v=>/fr[-_]FR/i.test(v.lang)&&v.localService)||vs.find(v=>/fr[-_]FR/i.test(v.lang))||vs[0]||null}catch(e){}},
   init(){if('speechSynthesis' in window){this.pick();try{speechSynthesis.addEventListener('voiceschanged',()=>this.pick())}catch(e){}}},
   unlock(){if(NATIVE)return;try{if('speechSynthesis' in window){const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}}catch(e){}},
-  _n:0,_speaking:false,
+  _n:0,_speaking:false,seq:0,
   say(text){
-    this.log.push(text);if(this.log.length>200)this.log.shift();window.__spoken=this.log;
+    this.seq++;    this.log.push(text);if(this.log.length>200)this.log.shift();window.__spoken=this.log;
     if(settings.voiceMode==='sr'){const l=$('#live');l.textContent='';setTimeout(()=>l.textContent=text,40)}
     if(settings.voiceMode!=='app')return;
     if(NATIVE){const id=++this._n;this._speaking=true;
@@ -136,11 +144,12 @@ const GPS={id:null,last:null,lastErrT:0,subs:new Set(),simPos:null,simTimer:null
     }catch(e){toast('GPS indisponible : '+((e&&e.message)||e),true)}
     finally{this.starting=false}
   },
-  stop(){
+  stop(force){
+    if(!force&&Retour.on)return; /* le suivi du retour a encore besoin du GPS */
     this.active=false;
     if(this.nid!==null){P.geo.removeWatcher({id:this.nid}).catch(()=>{});this.nid=null}
     if(this.id!==null){try{navigator.geolocation.clearWatch(this.id)}catch(e){}this.id=null}clearInterval(this.simTimer);this.simTimer=null},
-  restart(){this.stop();this.start()},
+  restart(){this.stop(true);this.start()},
   _startSim(){if(this.simTimer)return;if(!this.simPos)this.simPos=this.last?{lat:this.last.lat,lon:this.last.lon}:{lat:43.9493,lon:4.8055};this.simTimer=setInterval(()=>this._emitSim(),1000);this._emitSim()},
   _emitSim(){const moving=Date.now()-this.simMoveT<4000;this._emit({lat:this.simPos.lat,lon:this.simPos.lon,acc:3,heading:moving?this.simHead:null,speed:moving?1.2:0,t:Date.now(),sim:true})},
   simSet(lat,lon){if(this.simPos)this.simHead=bearing(this.simPos,{lat,lon});this.simMoveT=Date.now();this.simPos={lat,lon};if(this.simTimer)this._emitSim()},

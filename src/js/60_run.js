@@ -1,12 +1,20 @@
 /* ---------------- Course (coureur) ---------------- */
-function holdButton(el,ms,fn){
-  let t=null,start=0,raf=0;
+/* appui long ; un simple clic de lecteur d'écran ou du clavier est accepté aussi (alt : version avec confirmation) */
+function virtualClick(e){
+  if(e.mozInputSource===0&&e.isTrusted)return true;
+  if(/Android/i.test(navigator.userAgent)&&e.pointerType)return e.buttons===1;
+  return e.detail===0;
+}
+function holdButton(el,ms,fn,alt){
+  let t=null,start=0,raf=0,fired=false;
   const reset=()=>{clearTimeout(t);t=null;cancelAnimationFrame(raf);el.style.setProperty('--p','0%')};
   const prog=()=>{el.style.setProperty('--p',Math.min(100,(Date.now()-start)/ms*100)+'%');if(t)raf=requestAnimationFrame(prog)};
-  el.addEventListener('pointerdown',e=>{if(e.button>0)return;start=Date.now();clearTimeout(t);t=setTimeout(()=>{reset();vib(60);fn()},ms);prog()});
+  el.addEventListener('pointerdown',e=>{if(e.button>0)return;fired=false;start=Date.now();clearTimeout(t);t=setTimeout(()=>{reset();fired=true;vib(60);fn()},ms);prog()});
   ['pointerup','pointerleave','pointercancel'].forEach(ev=>el.addEventListener(ev,()=>{if(t)reset()}));
   el.addEventListener('contextmenu',e=>e.preventDefault());
-  el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fn()}});
+  el.addEventListener('click',e=>{if(fired){fired=false;return}
+    if(virtualClick(e)||settings.voiceMode==='sr'||Date.now()-start>1500)(alt||fn)();else toast('Maintiens le bouton appuyé')});
+  if(el.tagName!=='BUTTON')el.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();(alt||fn)()}});
 }
 const Run={map:null,lay:null,meLay:null,ended:true,
   async startSolo(c){
@@ -35,6 +43,7 @@ const Run={map:null,lay:null,meLay:null,ended:true,
     if(link&&link.race)this.onRace(link.race);
   },
   begin(a){
+    if(Retour.on)Retour.end('new');
     const c=a.course,st=a.resume||{};
     clearInterval(this.tickI);clearInterval(this.beepI);if(this.unsub)this.unsub();
     Object.assign(this,{kind:a.kind,c,pts:c.points,mode:c.mode||'ordered',timeLimit:(c.timeLimit||45)*60000,penalty:c.penalty==null?10:c.penalty,
@@ -44,7 +53,7 @@ const Run={map:null,lay:null,meLay:null,ended:true,
       ended:false,hidNoted:st.status==='running',inside:{},warned:{},nextBeep:0,lastPub:0,lastSave:0,warnedLimit:false,warned5:false,
       dist:st.dist||0,dlast:null,sm:new SpeedMeter(),endBy:null});
     {const lt=this.status==='running'&&this.track[this.track.length-1];if(lt)this.dlast={lat:lt[0],lon:lt[1],t:lt[2]}}
-    if(this.link)this.link.onRace=r=>this.onRace(r);
+    if(this.link){this.link.onRace=r=>this.onRace(r);this.link.onClock=()=>this.onClock();if(st.off)this.link.off=st.off}
     if(this.kind==='race'&&this.link)PMsg.start({link:this.link,pid:this.pid,name:this.name||'Coureur',saved:st.msg,onChange:()=>{this.save();this.publish(true)}});else PMsg.stop();
     if(this.status==='waiting'&&this.opts.startType==='individual'&&!this.startPt()&&a.kind==='solo')this.go();
     show('run');
@@ -80,6 +89,11 @@ const Run={map:null,lay:null,meLay:null,ended:true,
     const late=this.mode==='score'?Math.max(0,this.elapsed()-this.timeLimit):0,pen=late>0?Math.ceil(late/60000)*this.penalty:0;return{pts,pen,net:pts-pen}},
   missing(){return this.ctrls().filter(p=>!this.isVisited(p.id)).length},
   go(){if(this.status!=='waiting')return;this.startAt=Date.now();this.status='running';this.say('Départ ! Chrono lancé.');Snd.fanfare();vib([200,100,200]);this.afterChange()},
+  /* horloge comparée à celle de l'organisateur : le départ groupé et les temps déjà pris sont recalés */
+  onClock(){
+    const r=this.link&&this.link.race;if(this.ended||this.opts.startType!=='mass'||!this.startAt||!r||!r.startAt||Math.abs(r.startAt-this.startAt)<300)return;
+    this.startAt=r.startAt;let prev=0;this.visited.forEach(v=>{if(v.type==='start')return;v.el=Math.max(0,v.t-this.startAt);v.leg=v.el-prev;prev=v.el});this.save();this.publish(true);this.render();
+  },
   onRace(r){
     if(this.ended||!r)return;
     if(r.status==='started'&&this.opts.startType==='mass'&&this.status==='waiting'){
@@ -130,6 +144,12 @@ const Run={map:null,lay:null,meLay:null,ended:true,
     if(t.d>60){toast(`Aucun poste à valider à moins de 60 m (le plus proche est à ${fmtDist(t.d)}).`,true);return}
     this.validate(t.p,'manual');
   },
+  /* même action par simple clic (lecteur d'écran, clavier) : confirmation à la place de l'appui long */
+  async askValidate(){
+    const t=this.nearestTarget();if((this.status==='waiting'&&!this.startPt())||!t||t.d>60){this.manualValidate();return}
+    const n=t.p.type==='start'?'le départ':t.p.type==='finish'?'l\'arrivée':'le poste '+shortLabel(this.pts,this.pts.indexOf(t.p));
+    if(await modal({title:`Valider ${n} ?`,body:`<p>Tu en es à ${fmtDist(t.d)}.</p>`,buttons:[{label:'✔ Valider',value:true,primary:true},{label:'Annuler',value:false}]}))this.manualValidate();
+  },
   async askFinish(){
     if(this.ended)return;
     const miss=this.missing();
@@ -139,7 +159,7 @@ const Run={map:null,lay:null,meLay:null,ended:true,
   },
   async askQuit(){
     if(this.ended){show('home');return}
-    const v=await modal({title:'Quitter la course ?',body:'<p>Tu peux abandonner, ou continuer à courir.</p>',buttons:[{label:'Continuer la course',value:false,primary:true},{label:'✖ Abandonner',value:true,danger:true}]});
+    const v=await modal({title:'Quitter la course ?',body:'<p>Tu peux abandonner, ou continuer à courir.</p>'+(this.race&&this.startAt?'<p class="hint">Si tu abandonnes, l\'organisateur continue de te suivre jusqu\'à ton retour.</p>':''),buttons:[{label:'Continuer la course',value:false,primary:true},{label:'✖ Abandonner',value:true,danger:true}]});
     if(v&&!this.ended)this.finish('abandoned','runner');
   },
   finish(status,by){
@@ -149,14 +169,19 @@ const Run={map:null,lay:null,meLay:null,ended:true,
     const si=this.scoreInfo(),tot=this.elapsed();
     if(status==='finished'){Snd.fanfare();vib([300,100,300,100,600]);
       this.say(this.mode==='score'?`Arrivée ! ${si.net} points en ${spokenTime(tot)}.`:`Arrivée ! ${spokenTime(tot)}.`+(this.mode==='free'&&this.missing()?` ${this.missing()} postes manquants.`:''))}
-    else this.say(status==='abandoned'?'Course abandonnée.':'Course close par l\'organisateur.');
+    const ret=!!(by==='runner'&&this.link&&this.startAt);
+    if(status==='abandoned')this.say('Course abandonnée.'+(ret?' L\'organisateur suit ton retour et tu peux toujours lui écrire. Une fois arrivé, touche « Je suis rentré ».':''));
+    else if(status!=='finished')this.say('Course close par l\'organisateur.');
     const r={id:this.id,courseId:this.c.id,courseName:this.c.name,name:this.name,date:this.date,kind:this.kind,mode:this.mode,status,total:tot,
       visited:this.visited,score:si.pts,pen:si.pen,net:si.net,missing:this.missing(),dist:Math.round(this.dist),endBy:this.endBy||undefined,nCtrls:this.ctrls().length,timeLimit:this.timeLimit,track:this.track.slice(-4000),raceCode:this.race&&this.race.code,
       points:this.kind==='race'?this.c.points.map(p=>({id:p.id,lat:p.lat,lon:p.lon})):undefined};
     results.push(r);saveResults();
-    this.publish(true);store.del(K.active);PMsg.stop();
-    setTimeout(()=>{if(this.link&&this.link.ownedByRun){this.link.close();this.link=null}},4000);
-    GPS.stop();Wake.off();
+    this.publish(true);store.del(K.active);
+    const link=this.link,code=this.race&&this.race.code,sname=this.c.name;this.link=null;
+    if(link&&ret)Retour.start({link,code,pid:this.pid,name:this.name||'Coureur',sname,st:this.state(),track:this.track});
+    else{
+      if(link){link.onRace=null;Outbox.hold(link,{code,pid:this.pid,name:this.name||'Coureur',sname,st:this.state(),trk:encTrack(this.track.slice(-3000)),my:PMsg.my.slice(-30),off:link.off})}
+      PMsg.stop();GPS.stop();Wake.off()}
     setTimeout(()=>Results.show(r),status==='finished'?1800:300);
   },
   tick(){
@@ -230,26 +255,28 @@ const Run={map:null,lay:null,meLay:null,ended:true,
     $('#runInfo').textContent=s;
   },
   publish(force){
-    if(!this.link)return;const now=Date.now();if(!force&&now-this.lastPub<5000)return;this.lastPub=now;
+    if(!this.link)return;const now=Date.now();if(!force&&now-this.lastPub<5000)return;this.lastPub=now;this.link.publishState(this.state());
+    if(force||now-(this.lastTrk||0)>60000){this.lastTrk=now;const e=encTrack(this.track.slice(-3000));if(e)this.link.publishTrack(this.pid,this.name||'Coureur',e)}
+  },
+  state(){
     const f=GPS.last,si=this.scoreInfo();
-    this.link.publishState({pid:this.pid,name:this.name||'Coureur',status:this.status,startAt:this.startAt,finishAt:this.finishAt,
+    return{pid:this.pid,name:this.name||'Coureur',status:this.status,startAt:this.startAt,finishAt:this.finishAt,
       visited:this.visited.map(v=>({id:v.id,el:v.el,leg:v.leg,m:v.m,d:v.d})),score:si.pts,pen:si.pen,net:si.net,
       dist:this.startAt?Math.round(this.dist):0,spd:this.status==='running'?this.sm.value():undefined,sos:PMsg.on&&PMsg.sosActive()||undefined,endBy:this.endBy||undefined,
       pos:f&&!f.sim?{lat:+f.lat.toFixed(6),lon:+f.lon.toFixed(6),acc:Math.round(f.acc),t:f.t}:f?{lat:+f.lat.toFixed(6),lon:+f.lon.toFixed(6),acc:3,t:f.t,sim:1}:null,
-      bat:Battery.level,app:NATIVE?'android':'web',upd:now});
-    if(force||now-(this.lastTrk||0)>60000){this.lastTrk=now;const e=encTrack(this.track.slice(-3000));if(e)this.link.publishTrack(this.pid,this.name||'Coureur',e)}
+      bat:Battery.level,app:NATIVE?'android':'web',upd:Date.now()};
   },
   saveSoon(){if(Date.now()-this.lastSave>20000)this.save()},
   save(){if(this.ended)return;this.lastSave=Date.now();
     store.set(K.active,{id:this.id,kind:this.kind,course:this.c,courseName:this.c.name,courseId:this.c.id,opts:this.opts,race:this.race,name:this.name,pid:this.pid,
-      startAt:this.startAt,finishAt:this.finishAt,status:this.status,visited:this.visited,track:this.track.slice(-1500),date:this.date,dist:this.dist,msg:PMsg.on?PMsg.snapshot():undefined})},
+      startAt:this.startAt,finishAt:this.finishAt,status:this.status,visited:this.visited,track:this.track.slice(-1500),date:this.date,dist:this.dist,off:this.link?this.link.off:undefined,msg:PMsg.on?PMsg.snapshot():undefined})},
   onResumeVisible(){if(!this.ended){this.publish(true);this.render()}}
 };
 const Battery={level:null,
   async init(){try{if(navigator.getBattery){const b=await navigator.getBattery();const u=()=>{this.level=Math.round(b.level*100)};u();b.addEventListener('levelchange',u)}}catch(e){}}
 };
 Battery.init();
-holdButton($('#runValidate'),1000,()=>Run.manualValidate());
+holdButton($('#runValidate'),1000,()=>Run.manualValidate(),()=>Run.askValidate());
 holdButton($('#runFinish'),1000,()=>Run.askFinish());
 holdButton($('#runQuit'),1000,()=>Run.askQuit());
 $('#runGo').onclick=()=>Run.go();

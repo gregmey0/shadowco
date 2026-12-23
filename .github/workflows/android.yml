@@ -2,14 +2,14 @@ name: Application Android (APK)
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'essai/**']   # essai/** : compilation seule, sans publication
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: android-apk
+  group: android-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -43,6 +43,7 @@ jobs:
           } 2>&1 | tee build.log
 
       - name: Publier l'APK
+        if: github.ref == 'refs/heads/main'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
