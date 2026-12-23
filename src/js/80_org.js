@@ -312,7 +312,7 @@ const Org={map:null,lay:null,runLay:null,o:null,m:null,key:null,base:null,runner
     const warn=nr||nb?`<p class="warnbox">⚠ ${[nr?`${nr} ${tr?'suivi':'coureur'}${nr>1?'s':''} encore ${tr?'actif':'en course'}${tr&&nr>1?'s':''}`:'',nb?`${nb} personne${nb>1?'s':''} sur le retour`:''].filter(Boolean).join(' et ')} : tu ne recevras plus leur position, leurs messages ni leurs SOS.</p>`:'';
     const v=await modal(tr?{title:'Terminer la séance ?',body:'<p>Le suivi s\'arrête sur tous les téléphones. Le bilan et le replay restent disponibles.</p>'+warn,buttons:[{label:'⏹ Terminer',value:true,danger:true},{label:'Annuler',value:false}]}
       :{title:'Clore la course ?',body:'<p>Les coureurs encore en course sont arrêtés et leurs temps enregistrés.</p>'+warn,buttons:[{label:'🏁 Clore',value:true,danger:true},{label:'Annuler',value:false}]});
-    if(!v)return;await this.setStatus({status:'closed'});toast(tr?'Séance terminée':'Course close');setTimeout(()=>{if(this.o)this.saveData()},6000);const o=this.o;setTimeout(()=>{if(this.o===o&&o.status==='closed')Bg.stop()},120000);this.render();
+    if(!v)return;await this.setStatus({status:'closed'});toast(tr?'Séance terminée':'Course close');Bg.hint();setTimeout(()=>{if(this.o)this.saveData()},6000);const o=this.o;setTimeout(()=>{if(this.o===o&&o.status==='closed')Bg.stop()},120000);this.render();
   },
   showQR(){
     const o=this.o,url=joinURL(o.code),q=qrcode(0,'M');q.addData(url);q.make();

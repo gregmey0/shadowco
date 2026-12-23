@@ -73,7 +73,7 @@ body.sim{--banner:30px}
 .cards .play{flex:none;width:72px;background:var(--acc);color:#000;border-color:var(--acc);font-size:1.5rem}
 table.res{width:100%;border-collapse:collapse;font-size:1rem}
 table.res th,table.res td{border-bottom:1px solid #444;padding:.45rem .3rem;text-align:left}
-table.res td.num,table.res th.num{text-align:right;font-variant-numeric:tabular-nums}
+table.res td.num,table.res th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tag{font-size:.75rem;padding:.05rem .4rem;border-radius:6px;border:1px solid currentColor}
 .tag.manual{color:var(--warn)}.tag.skip{color:var(--bad)}.tag.auto{color:var(--ok)}
 .bigtime{font-size:3rem;font-weight:700;color:var(--acc);text-align:center;font-variant-numeric:tabular-nums}
@@ -109,8 +109,8 @@ button.paused{background:var(--warn);color:#000;border-color:var(--warn)}
 .sim .simpad{display:flex}
 .simpad button{min-height:44px;min-width:52px;padding:0 .5rem;font-size:.95rem;border-color:var(--mag);border-width:2px}
 /* toast/modal */
-#toast{position:fixed;left:50%;bottom:calc(16px + var(--sab));transform:translateX(-50%) translateY(150%);background:var(--acc);color:#000;font-weight:700;padding:.8rem 1.1rem;border-radius:14px;z-index:3000;max-width:92vw;transition:transform .25s;box-shadow:0 0 0 3px #000}
-#toast.show{transform:translateX(-50%) translateY(0)}
+#toast{position:fixed;left:0;right:0;margin:0 auto;width:fit-content;text-align:center;bottom:calc(16px + var(--sab));transform:translateY(calc(100% + 40px + var(--sab)));background:var(--acc);color:#000;font-weight:700;padding:.8rem 1.1rem;border-radius:14px;z-index:3000;max-width:92vw;transition:transform .25s;box-shadow:0 0 0 3px #000}
+#toast.show{transform:none}
 #toast.warn{background:var(--warn)}
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.82);display:none;align-items:center;justify-content:center;z-index:2500;padding:1rem}
 #modal.show{display:flex}
@@ -155,7 +155,7 @@ button.paused{background:var(--warn);color:#000;border-color:var(--warn)}
 .run-bar button{flex:1;min-height:70px;font-size:1rem}
 .mapbtns{position:absolute;right:10px;bottom:26px;z-index:800;display:flex;flex-direction:column;gap:8px}
 .mapbtns button{min-height:52px;min-width:52px;padding:0;font-size:1.5rem;background:#000;border-width:2px}
-#runWait{position:absolute;left:10px;right:10px;top:10px;z-index:850;background:rgba(0,0,0,.88);border:3px solid var(--acc);border-radius:16px;padding:.8rem;display:flex;flex-direction:column;gap:.6rem;text-align:center;font-weight:700}
+#runWait{position:absolute;left:66px;right:10px;top:10px;z-index:850;background:rgba(0,0,0,.88);border:3px solid var(--acc);border-radius:16px;padding:.8rem;display:flex;flex-direction:column;gap:.6rem;text-align:center;font-weight:700}
 #runWait[hidden]{display:none!important}
 .mk.st-done{opacity:.4}
 .mk.st-next{border-radius:50%;box-shadow:0 0 0 5px #FFD400,0 0 0 9px #000}
@@ -305,9 +305,10 @@ ul.chat .sys{text-align:center;color:var(--warn);font-size:.85rem}
 .retbtns button{min-height:56px;font-size:1rem;border-width:2px;padding:.3rem .5rem}
 #retBar .sosbar{margin:0}
 body.ret-on .screen{padding-bottom:170px}
-body.ret-on #toast{bottom:calc(170px + var(--sab))}body.ret-on #toast:not(.show){transform:translateX(-50%) translateY(calc(150% + 170px))}
+body.ret-on #toast{bottom:calc(170px + var(--sab))}body.ret-on #toast:not(.show){transform:translateY(calc(100% + 260px))}
 #retNet{display:block}
 #toast{pointer-events:none}
 .bgbar{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;justify-content:space-between;margin:.3rem .5rem;padding:.45rem .6rem;border:2px solid #555;border-radius:12px;font-size:.9rem;background:#141414}
 .bgbar[hidden]{display:none}
 .msg .wait{color:var(--warn);font-weight:700}
+.run-top>button{flex:none}#runProg{min-width:0}@media(max-width:430px){.run-top{gap:.45rem;padding:.35rem .5rem}#runChrono{font-size:1.55rem}#runProg{font-size:.95rem}}
