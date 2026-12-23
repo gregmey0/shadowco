@@ -7,3 +7,4 @@ tests/package-lock.json
 tests/out/
 tests/srv/
 __pycache__/
+guide/guide.html
